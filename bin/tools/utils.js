@@ -98,7 +98,9 @@ async function bootstrapCompiler(options) {
   if (options.clean) {
     console.log("Deleting previous bootstrap compiler");
     await deleteRecursive("bootstrap");
+    await deleteRecursive("node_modules");
     await deleteRecursive("known-good/node_modules");
+    await runCommand(".", "npm", "install")
   }
 
   console.log(`Creating temporary compiler with known-good one, target=${options.target}`);
