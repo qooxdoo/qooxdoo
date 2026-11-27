@@ -97,6 +97,7 @@ async function bootstrapCompiler(options) {
 
   if (options.clean) {
     console.log("Deleting previous bootstrap compiler");
+    await deleteRecursive("compiled");
     await deleteRecursive("bootstrap");
     await deleteRecursive("node_modules");
     await deleteRecursive("known-good/node_modules");
