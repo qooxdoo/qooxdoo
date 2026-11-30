@@ -83,6 +83,7 @@ qx.Class.define("qx.io.jsonrpc.Client", {
     }
     this.setParser(parser);
     this.__requests = [];
+    this.__reportedExceptions = new WeakSet();
   },
 
   properties: {
@@ -115,6 +116,12 @@ qx.Class.define("qx.io.jsonrpc.Client", {
     __transportListenerId: null,
 
     /**
+     * Exceptions thrown by {@link #handleIncoming} for which the "error"
+     * event has already been fired
+     */
+    __reportedExceptions: null,
+
+    /**
      * If a service name has been configured, prepend it to the method name,
      * unless it has already been prefixed
      * @param {String} method
@@ -128,31 +135,6 @@ qx.Class.define("qx.io.jsonrpc.Client", {
         return `${methodPrefix}${method}`;
       }
       return method;
-    },
-
-    /**
-     * Fires "error" event and rejects the pending requests' promises.
-     * The method will be renamed and made private in v8.
-     * @param exception
-     * @private
-     */
-    _throwTransportException(exception) {
-      this.fireDataEvent("error", exception);
-      this.__requests.forEach((request, id) => {
-        if (request instanceof qx.io.jsonrpc.protocol.Request) {
-          // release the request first, its promise can only be rejected once
-          this.__requests[id] = true;
-          // this rejects the request's promise
-          request.handleTransportException(exception);
-        }
-      });
-      if (
-        !qx.core.Environment.get(
-          "qx.io.jsonrpc.forwardTransportPromiseRejectionToRequest"
-        )
-      ) {
-        throw exception; // will be removed in v8 since it is not caught anywhere
-      }
     },
 
     /**
@@ -177,15 +159,9 @@ qx.Class.define("qx.io.jsonrpc.Client", {
      * sent out. As this means different things depending on the transport implementation, it is best
      * not to base any kind of business logic on the fulfillment of that promise.
      *
-     * The current behavior is to return the promise from the transport `send()` implementation, which
-     * might be rejected with a {@link qx.io.exception.Transport} in case of a transport error.
-     * This has caused problems with "unhandled promise rejection" errors, so a new behaviour will be
-     * the default in v8: The returned promise is already resolved, and any rejection of the transport
-     * promise will only be forwarded to the promise(s) of the request(s) contained in the the `message`
-     * argument. The returned promise will never be rejected. This behavior can be enabled by setting
-     * the environment variable `qx.io.jsonrpc.forwardTransportPromiseRejectionToRequest` to `true` in v7.
-     * In v8, the default of `qx.io.jsonrpc.forwardTransportPromiseRejectionToRequest` will become `true`,
-     * and that environment variable will become deprecated.
+     * The returned promise is already resolved and is never rejected. A transport error is
+     * forwarded, as a {@link qx.io.exception.Transport}, to the promise(s) of the request(s)
+     * contained in the `message` argument only.
      *
      * In any case, the result of the jsonrpc request is retrieved by awaiting {@link qx.io.jsonrpc.protocol.Request}'s
      * promise, which is resolved with the jsonrpc server's response or is rejected either  with a
@@ -237,46 +213,35 @@ qx.Class.define("qx.io.jsonrpc.Client", {
       // send it async, using transport-specific implementation
       const transportPromise = this.getTransport().send(message.toString());
 
-      if (
-        qx.core.Environment.get(
-          "qx.io.jsonrpc.forwardTransportPromiseRejectionToRequest"
-        )
-      ) {
-        // forward rejections to the requests' promises, which will be standard behavior in v8
-        transportPromise.catch(error => {
-          // wrap error in transport exception
-          if (!(error instanceof qx.io.exception.Transport)) {
-            error = new qx.io.exception.Transport(
-              error.toString(),
-              qx.io.exception.Transport.FORWARDED,
-              error
-            );
-          }
-          // only the requests of this message have failed, and of those only
-          // the ones still waiting can be rejected: a promise settles once,
-          // and dispose(), a response or an earlier failure may have settled
-          // them already. The map is gone once the client is disposed, which
-          // is itself one of those cases
-          const pending = this.__requests
-            ? requests.filter(
-                request => this.__requests[request.getId()] === request
-              )
-            : [];
-          this.__releaseRequests(pending);
+      // forward rejections to the requests' promises
+      transportPromise.catch(error => {
+        const reported = this.__reportedExceptions.has(error);
+        // wrap error in transport exception
+        if (!(error instanceof qx.io.exception.Transport)) {
+          error = new qx.io.exception.Transport(
+            error.toString(),
+            qx.io.exception.Transport.FORWARDED,
+            error
+          );
+        }
+        // only the requests of this message have failed, and of those only
+        // the ones still waiting can be rejected: a promise settles once,
+        // and dispose(), a response or an earlier failure may have settled
+        // them already. The map is gone once the client is disposed, which
+        // is itself one of those cases
+        const pending = this.__requests
+          ? requests.filter(
+              request => this.__requests[request.getId()] === request
+            )
+          : [];
+        this.__releaseRequests(pending);
+        if (!reported) {
           this.fireDataEvent("error", error);
-          pending.forEach(request => request.handleTransportException(error));
-        });
-        // return a resolved promise so that the actual completion of the transport is not awaited
-        return qx.Promise.resolve();
-      } else {
-        // default behavior in v7: return promise from transport
-        return transportPromise.catch(error => {
-          // the requests will never be responded to, release them, and let
-          // the caller see the transport error even if the client is gone
-          this.__releaseRequests(requests);
-          throw error;
-        });
-      }
+        }
+        pending.forEach(request => request.handleTransportException(error));
+      });
+      // return a resolved promise so that the actual completion of the transport is not awaited
+      return qx.Promise.resolve();
     },
 
     /**
@@ -337,20 +302,64 @@ qx.Class.define("qx.io.jsonrpc.Client", {
     },
 
     /**
-     * Receives and handles an incoming JSON-RPC compliant message data
+     * Receives and handles an incoming JSON-RPC compliant message data.
+     *
+     * Each error fires the "error" event. An error which concerns a pending
+     * request rejects that request's promise only. Any other error, such as
+     * unparseable data or a response with an unknown id, is thrown after all
+     * messages have been handled. Transports which deliver the response
+     * from within `send()`, such as HTTP, then reject the requests which
+     * were sent with it; pending requests sent by other calls are not affected.
+     *
      * @param {String} json JSON data
+     * @throws {qx.io.exception.Transport} For an error which does not concern a pending request
      */
     handleIncoming(json) {
       if (qx.core.Environment.get("qx.io.jsonrpc.debug")) {
         this.debug("<<< Incoming json-rpc message: " + json);
       }
       let message;
+      let unhandledException = null;
+      const handleException = e => {
+        this.fireDataEvent("error", e);
+        let request;
+        if (
+          e instanceof qx.io.exception.Transport &&
+          e.code === qx.io.exception.Transport.INVALID_MSG_DATA &&
+          e.data &&
+          e.data.message
+        ) {
+          request = this.__requests[e.data.message.id];
+        }
+        if (request instanceof qx.io.jsonrpc.protocol.Request) {
+          // release the request first, its promise can only be rejected once
+          this.__requests[request.getId()] = true;
+          request.handleTransportException(e);
+        } else if (!unhandledException) {
+          unhandledException = e;
+        }
+      };
       try {
         message = this.getParser().parse(json);
-        // act on each message
-        this.handleMessage(message);
       } catch (e) {
-        this._throwTransportException(e);
+        handleException(e);
+      }
+      try {
+        // act on each message, so that an error in one of them does not
+        // prevent the others in a batch from being handled
+        let messages =
+          message instanceof qx.io.jsonrpc.protocol.Batch
+            ? message.getBatch().toArray()
+            : message
+              ? [message]
+              : [];
+        messages.forEach(msg => {
+          try {
+            this.handleMessage(msg);
+          } catch (e) {
+            handleException(e);
+          }
+        });
       } finally {
         // cleanup
         if (message instanceof qx.io.jsonrpc.protocol.Batch) {
@@ -358,6 +367,11 @@ qx.Class.define("qx.io.jsonrpc.Client", {
         } else if (message instanceof qx.io.jsonrpc.protocol.Message) {
           this._cleanup(message);
         }
+      }
+      if (unhandledException) {
+        // the "error" event has already been fired for it
+        this.__reportedExceptions.add(unhandledException);
+        throw unhandledException;
       }
     },
 
@@ -467,15 +481,6 @@ qx.Class.define("qx.io.jsonrpc.Client", {
     /**
      * If true, log detailed information on the jsonrpc traffic in the console
      */
-    "qx.io.jsonrpc.debug": false,
-
-    /**
-     * If true, forward transport errors to the running jsonrpc requests' promise instead of rejecting
-     * the promise returned by {@link #send}. Default is `false`.
-
-     * @deprecated
-     * Behavior in v8 will be as if the environment variable value is `true`, but the environment variable will no longer be available.
-     */
-    "qx.io.jsonrpc.forwardTransportPromiseRejectionToRequest": true
+    "qx.io.jsonrpc.debug": false
   }
 });
