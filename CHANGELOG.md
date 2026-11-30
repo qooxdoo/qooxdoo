@@ -23,6 +23,9 @@
   the old format has to accept the ISO format. (#10900)
 
 ## Fixes
+- `qx serve` with a qooxdoo that was not installed from npm, for example one built from a git
+  checkout, stopped at `>>> Building startpage...` with `ENOENT: no such file or directory, scandir
+  '.../qx/tool/website/qx/tool/website/src'`. (#10738)
 - A listener added with `addListenerOnce()` without a context could not be removed with
   `removeListener()` without a context: the call returned `false` and the listener still fired
   once. This also applies to listeners on a `qx.html.Element`.
