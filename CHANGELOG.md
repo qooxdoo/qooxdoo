@@ -24,6 +24,13 @@ The compiler has received an overhaul, which includes the following changes:
   project's `package.json`, lockfile and `node_modules` are no longer changed.
   `AbstractApi#loadNpmModule` has been removed.
 
+- The environment setting `qx.io.jsonrpc.forwardTransportPromiseRejectionToRequest` has been removed,
+  as announced for 8.0. `qx.io.jsonrpc.Client#send()` now always resolves, and a transport error
+  rejects the requests of the failed message instead; setting it to `false` in `compile.json` no
+  longer brings back the v7 behaviour.
+- The protected method `_throwTransportException()` of `qx.io.jsonrpc.Client` has been removed,
+  as announced in its documentation. Nothing in the client called it any more, so a subclass which
+  overrode it to see transport errors should listen to the client's `error` event instead.
 - Subclasses now inherit static methods and properties from their superclass via
   the constructor prototype chain, matching native JavaScript `class extends`
   semantics: reading `Sub.STATIC` resolves to the superclass value, assigning
@@ -70,6 +77,14 @@ The compiler has received an overhaul, which includes the following changes:
   `.po` file) together with their comments, and wrote an invalid entry with only
   `#. NO LONGER USED` and `msgstr ""` in their place. Obsolete entries are now kept unchanged at
   the end of the file.
+- A listener added with `addListenerOnce()` without a context could not be removed with
+  `removeListener()` without a context: the call returned `false` and the listener still fired
+  once. This also applies to listeners on a `qx.html.Element`.
+- One bad message from a JSON-RPC server, such as data that is not JSON or a response with an
+  unknown `id`, made `qx.io.jsonrpc.Client` reject every request still waiting for its answer, even
+  requests answered later in the same batch response. Now it fires the `error` event once and fails
+  only the request it belongs to: over HTTP the request it answers, over a WebSocket or postMessage
+  connection none, where it shows as an uncaught error in the browser console.
 - `pop()` on a `qx.data.Array` fired its `change` event with `start` and `end` one below the item it
   removed: popping from `["a", "b", "c"]` reported `start: 1` instead of `2`. The event now names
   the index of the removed item.
