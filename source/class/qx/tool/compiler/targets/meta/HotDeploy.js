@@ -49,6 +49,15 @@ qx.Class.define("qx.tool.compiler.targets.meta.HotDeploy", {
     /** @type{Object} SSH configuration for the deployment, passed to ssh2 `Client.connect` */
     __sshConfig: null,
 
+    /** @type{String} The resolved destination path for the deployment */
+    __destinationPath: null,
+
+    /**
+     * @typedef {Object} FileInfo
+     * @property {String} sha The SHA hash of the file
+     *
+     * @type{Object<String,FileInfo>} Mapping of file paths to their corresponding file information.
+     */
     __syncDatabase: null,
 
     /**
@@ -68,11 +77,11 @@ qx.Class.define("qx.tool.compiler.targets.meta.HotDeploy", {
         m = dest.match(/^([^:/]+)(:([0-9]+))?(.*)$/);
         let host = null;
         let port = null;
-        let path = null;
+        let destinationPath = null;
         if (m) {
           host = m[1];
           port = m[3] ? parseInt(m[3], 10) : null;
-          path = m[4];
+          destinationPath = m[4];
         } else {
           throw new Error("Invalid SSH destination format: " + this.getDestination());
         }
@@ -89,8 +98,13 @@ qx.Class.define("qx.tool.compiler.targets.meta.HotDeploy", {
         if (password !== null) {
           this.__sshConfig.password = password;
         }
+        if (destinationPath[destinationPath.length - 1] !== "/") {
+          destinationPath = destinationPath + "/";
+        }
+        this.__destinationPath = destinationPath || "";
       } else {
         this.__sshConfig = null;
+        this.__destinationPath = dest;
       }
     },
 
@@ -103,10 +117,28 @@ qx.Class.define("qx.tool.compiler.targets.meta.HotDeploy", {
     },
 
     /**
+     * Figures ouyt the destination filename for the given source filename.
+     *
+     * @param {String} filename
+     * @returns {String} The resolved destination filename.
+     */
+    __getDestinationFilename(filename) {
+      let targetPrefix = this.__maker.getTarget().getOutputDir();
+      if (filename.startsWith(targetPrefix)) {
+        filename = filename.substring(targetPrefix.length);
+      }
+      if (this.__sshConfig) {
+        filename = this.__destinationPath + filename;
+      } else {
+        filename = path.join(this.__destinationPath, filename);
+      }
+      return filename;
+    },
+
+    /**
      * Syncs all required files to the destination
      */
     async deploy() {
-      let dest = this.getDestination();
       if (this.__sshConfig) {
         await this.__sendViaSsh();
       } else {
@@ -114,8 +146,8 @@ qx.Class.define("qx.tool.compiler.targets.meta.HotDeploy", {
           if (this.getVerbose()) {
             qx.tool.compiler.Console.getInstance().info("Deploying file: ", filename);
           }
-          await qx.tool.utils.Utils.makeParentDir(filename);
-          await qx.tool.utils.files.Utils.copyFile(filename, path.join(this.getDestination(), filename));
+          await qx.tool.utils.Utils.makeParentDir(this.__getDestinationFilename(filename));
+          await qx.tool.utils.files.Utils.copyFile(filename, this.__getDestinationFilename(filename));
         }
         if (this.getCommand()) {
           const child_process = require("child_process");
@@ -128,7 +160,6 @@ qx.Class.define("qx.tool.compiler.targets.meta.HotDeploy", {
      * Syncs the written files to the deployment destination.
      */
     async syncDeploy() {
-      let dest = this.getDestination();
       if (!this.__writtenFiles || Object.keys(this.__writtenFiles).length === 0) {
         return;
       }
@@ -143,8 +174,8 @@ qx.Class.define("qx.tool.compiler.targets.meta.HotDeploy", {
           if (this.getVerbose()) {
             qx.tool.compiler.Console.getInstance().info("Deploying file: ", filename);
           }
-          await qx.tool.utils.Utils.makeParentDir(filename);
-          await qx.tool.utils.files.Utils.copyFile(filename, path.join(this.getDestination(), filename));
+          await qx.tool.utils.Utils.makeParentDir(this.__getDestinationFilename(filename));
+          await qx.tool.utils.files.Utils.copyFile(filename, this.__getDestinationFilename(filename));
         }
       }
     },
@@ -209,9 +240,19 @@ qx.Class.define("qx.tool.compiler.targets.meta.HotDeploy", {
         return sha;
       };
 
-      let directoryNames = {};
+      // Collect a list of directory names that we need to be able to find
+      // on the remote system; once we know this, we can ensure that all necessary
+      // directories exist remotely and get a list of any files in each directory.
+      //
+      // It is much faster to get a directory listing once and cache it
+      // rather than checking for the existence of each file individually.
+      let remoteDirectoryNames = {};
+      let targetOutputDir = this.__maker.getTarget().getOutputDir();
       for (let filename in filenames) {
         let parentDir = path.dirname(filename);
+        if (parentDir.startsWith(targetOutputDir)) {
+          parentDir = parentDir.substring(targetOutputDir.length);
+        }
         let segs = parentDir.split(path.sep);
         let tmp = "";
         for (let seg of segs) {
@@ -219,19 +260,21 @@ qx.Class.define("qx.tool.compiler.targets.meta.HotDeploy", {
             tmp += "/";
           }
           tmp += seg;
-          directoryNames[tmp] = true;
+          remoteDirectoryNames[tmp] = true;
         }
       }
-      directoryNames = Object.keys(directoryNames).sort();
+      remoteDirectoryNames = Object.keys(remoteDirectoryNames).sort();
 
       let remoteDirectories = {};
 
-      const populateRemoteDirectories = async directoryName => {
-        let directoryFiles = remoteDirectories[directoryName];
+      // Gets the contents of a remote directory and caches them in remoteDirectories;
+      // it will not re-read the directory if it has already been cached.
+      const populateRemoteDirectories = async remoteDirectoryName => {
+        let directoryFiles = remoteDirectories[remoteDirectoryName];
         if (!directoryFiles) {
-          directoryFiles = remoteDirectories[directoryName] = {};
+          directoryFiles = remoteDirectories[remoteDirectoryName] = {};
           try {
-            let remoteDirContents = await readdir(directoryName);
+            let remoteDirContents = await readdir(this.__destinationPath + "/" + remoteDirectoryName);
             for (let file of remoteDirContents) {
               directoryFiles[file.filename] = file;
             }
@@ -241,25 +284,31 @@ qx.Class.define("qx.tool.compiler.targets.meta.HotDeploy", {
         }
       };
 
-      for (let directoryName of directoryNames) {
-        let parentDir = path.dirname(directoryName);
+      // Ensure that all remote directories exist and that we have a list of files in each one
+      // before attempting to upload files.
+      for (let remoteDirectoryName of remoteDirectoryNames) {
+        let parentDir = path.dirname(remoteDirectoryName);
         await populateRemoteDirectories(parentDir);
-        await populateRemoteDirectories(directoryName);
+        await populateRemoteDirectories(remoteDirectoryName);
         let parentDirFiles = remoteDirectories[parentDir];
-        if (parentDirFiles[path.basename(directoryName)]) {
+        if (parentDirFiles[path.basename(remoteDirectoryName)]) {
           continue;
         }
 
         try {
-          await mkdir(directoryName, {});
+          await mkdir(this.__destinationPath + "/" + remoteDirectoryName, {});
         } catch (ex) {
           //
         }
       }
 
       for (let filename in filenames) {
-        let dirname = path.dirname(filename);
-        let remoteFiles = remoteDirectories[dirname];
+        let remoteDirectoryName = path.dirname(filename);
+        if (remoteDirectoryName.startsWith(targetOutputDir)) {
+          remoteDirectoryName = remoteDirectoryName.substring(targetOutputDir.length);
+        }
+        let remoteFiles = remoteDirectories[remoteDirectoryName];
+        let destinationFilename = this.__getDestinationFilename(filename);
 
         // Check for identical modified time
         let remoteFile = remoteFiles[path.basename(filename)];
@@ -267,7 +316,7 @@ qx.Class.define("qx.tool.compiler.targets.meta.HotDeploy", {
         if (remoteFile) {
           if (!stat) {
             try {
-              await unlink(filename);
+              await unlink(destinationFilename);
             } catch (ex) {
               // Nothing
             }
@@ -283,6 +332,9 @@ qx.Class.define("qx.tool.compiler.targets.meta.HotDeploy", {
         // Check for identical file content using SHA; this is not saved to disk, but it is a lot faster
         // than uploading.  The issue is that the make process will often re-write files unnecessarily and
         // end up with identical content, even if the modified time has changed.
+        //
+        // This is an optimisation which works only when watching for changes and continuously compiling (we
+        //  do not try and persist the SHA database to disk)
         let fileSha = await getShaOfFile(filename);
         let fileInfo = this.__syncDatabase[filename];
         if (!fileInfo) {
@@ -296,15 +348,27 @@ qx.Class.define("qx.tool.compiler.targets.meta.HotDeploy", {
         if (this.getVerbose()) {
           qx.tool.compiler.Console.getInstance().info("Deploying file: ", filename);
         }
-        let handle = await open(filename, "w", {});
-        let ws = sftp.createWriteStream(filename);
+        let handle = null;
+        try {
+          handle = await open(destinationFilename, "w", {});
+        } catch (ex) {
+          qx.tool.compiler.Console.getInstance().error(`Failed to open destination file ${destinationFilename}`, ex);
+          continue;
+        }
+        let ws;
+        try {
+          ws = sftp.createWriteStream(destinationFilename);
+        } catch (ex) {
+          qx.tool.compiler.Console.getInstance().error(`Failed to create write stream for ${destinationFilename}`, ex);
+          continue;
+        }
         let rs = fs.createReadStream(filename);
         let promise = new qx.Promise();
         ws.on("close", () => promise.resolve());
         rs.pipe(ws);
         await promise;
         await close(handle);
-        await chmod(filename, stat.mode);
+        await chmod(destinationFilename, stat.mode);
       }
     },
 

@@ -150,6 +150,9 @@ using the `--hot-deploy-cmd`, eg:
 qx compile --hot-deploy=ssh://webserveraccount@myserver:/var/www --ssh-key=~/.ssh/id_rsa --hot-deploy-cmd='./restart-database.sh'
 ```
 
+When copying to the remote location, the files in the target directory (eg `compiled/source`) will be placed 
+in the destination folder; the only exception is the `package.json` which is included to allow you to run `npm install`
+at the destination
 
 ## ES6Ify
 The `qx es6ify` command is a tool that aims to help you upgrade your ES5 syntax to ES6 - it 
