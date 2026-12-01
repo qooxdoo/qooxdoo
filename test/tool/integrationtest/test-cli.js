@@ -4,7 +4,6 @@ const fs = require("fs");
 const fsp = require("fs").promises;
 const path = require("path");
 const testUtils = require("../../../bin/tools/utils");
-//const qx = require("../../../compiled/node/build/compilerLibrary"); todo
 const qxCmdPath = testUtils.getCompiler();
 const testDir = path.join(__dirname, "test-cli")
 const myAppDir = path.join(testDir, "myapp");
@@ -73,7 +72,7 @@ test("install packages", async () => {
     let result;
     result = await testUtils.runCommand(myAppDir, qxCmdPath, "package", "list", "-v");
     assert.ok(result.exitCode === 0, testUtils.reportError(result));
-    result = await testUtils.runCommand(myAppDir, qxCmdPath, "package", "install", "-v", "oetiker/UploadWidget", " --release v1.0.1");
+    result = await testUtils.runCommand(myAppDir, qxCmdPath, "package", "install", "-v", "oetiker/UploadWidget", "--release", "v1.0.1");
     assert.ok(result.exitCode === 0, testUtils.reportError(result));
     result = await testUtils.runCommand(myAppDir, qxCmdPath, "package", "install", "-v", "qooxdoo/qxl.dialog@v3.0.0");
     assert.ok(result.exitCode === 0, testUtils.reportError(result));

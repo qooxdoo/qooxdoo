@@ -1,5 +1,3 @@
-const { assertAccessor } = require("@babel/types");
-
 /* ************************************************************************
 
    qooxdoo - the new era of web development
@@ -95,7 +93,13 @@ qx.Class.define("qx.tool.cli.AbstractValue", {
       init: null,
       nullable: true,
       apply: "_applyValue"
-    }
+    },
+    
+    /** whether this should be hidden in the usage statement */
+    hidden: { 
+      init: false,
+      check: "Boolean"
+    } 
   },
 
   members: {
