@@ -93,7 +93,7 @@
     "fontkit": "^2.0.2",
     "glob": "^13.0.6",
     "ignore": "^5.2.0",
-    "image-size": "^2.0.4",
+    "image-size": "~2.1.0",
     "inquirer": "^13.2.5",
     "jsdoctypeparser": "^9.0.0",
     "json5": "^2.2.3",

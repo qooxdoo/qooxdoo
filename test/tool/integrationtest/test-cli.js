@@ -72,7 +72,7 @@ test("install packages", async () => {
     let result;
     result = await testUtils.runCommand(myAppDir, qxCmdPath, "package", "list", "-v");
     assert.ok(result.exitCode === 0, testUtils.reportError(result));
-    result = await testUtils.runCommand(myAppDir, qxCmdPath, "package", "install", "-v", "oetiker/UploadWidget", " --release v1.0.1");
+    result = await testUtils.runCommand(myAppDir, qxCmdPath, "package", "install", "-v", "oetiker/UploadWidget", "--release", "v1.0.1");
     assert.ok(result.exitCode === 0, testUtils.reportError(result));
     result = await testUtils.runCommand(myAppDir, qxCmdPath, "package", "install", "-v", "qooxdoo/qxl.dialog@v3.0.0");
     assert.ok(result.exitCode === 0, testUtils.reportError(result));

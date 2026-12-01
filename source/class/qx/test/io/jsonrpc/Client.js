@@ -135,26 +135,14 @@ qx.Class.define("qx.test.io.jsonrpc.Client", {
       // check transport promise
       client.send(message_out).catch(errorCallback);
       this.wait(100, () => {
-        // in case of a transport error, ...
-        const n = qx.core.Environment.select(
-          "qx.io.jsonrpc.forwardTransportPromiseRejectionToRequest",
-          {
-            true: 1, // ... we are rejecting the request promise only, v8 default
-            false: 2 // ... both request promise and transport promise are rejected, v7 default
-          }
-        );
+        // in case of a transport error, only the request promise is rejected
         if (
           // the request promise will not be rejected because it already is rejected in this special case
-          exception === qx.io.exception.Transport.DUPLICATE_ID ||
-          // or the send promise will not be rejected because we have a server-side error, v7 default only
-          (exception === qx.io.exception.Protocol &&
-            !qx.core.Environment.get(
-              "qx.io.jsonrpc.forwardTransportPromiseRejectionToRequest"
-            ))
+          exception === qx.io.exception.Transport.DUPLICATE_ID
         ) {
-          this.assertCallCount(errorCallback, n);
+          this.assertCallCount(errorCallback, 1);
         } else {
-          this.assertCallCount(errorCallback, n + 1);
+          this.assertCallCount(errorCallback, 2);
         }
       });
     },
@@ -200,58 +188,7 @@ qx.Class.define("qx.test.io.jsonrpc.Client", {
       );
     },
 
-    /**
-     * The value of "qx.io.jsonrpc.forwardTransportPromiseRejectionToRequest"
-     * which `tearDown()` has to restore, or null if it was not changed
-     */
-    __forwardRejection: null,
-
-    /**
-     * Switches on "qx.io.jsonrpc.forwardTransportPromiseRejectionToRequest",
-     * which is the behavior of v8. The old value is restored in `tearDown()`.
-     */
-    enableForwardTransportPromiseRejection() {
-      this.setForwardTransportPromiseRejection(true);
-    },
-
-    /**
-     * Switches "qx.io.jsonrpc.forwardTransportPromiseRejectionToRequest" to the
-     * given value, i.e. to the behavior of v8 (`true`) or of v7 (`false`), so
-     * that a test does not depend on which of them the build defaults to. Does
-     * nothing if the value is already the requested one; the old value is
-     * restored in `tearDown()`.
-     * @param {Boolean} value
-     */
-    setForwardTransportPromiseRejection(value) {
-      const current = qx.core.Environment.get(
-        "qx.io.jsonrpc.forwardTransportPromiseRejectionToRequest"
-      );
-      if (current === value) {
-        return;
-      }
-      if (
-        qx.core.Environment.get("qx.environment.allowRuntimeMutations") ===
-        false
-      ) {
-        this.skip(
-          "Runtime mutations are disabled, cannot switch the forwarding behavior."
-        );
-      }
-      this.__forwardRejection = current;
-      qx.core.Environment.set(
-        "qx.io.jsonrpc.forwardTransportPromiseRejectionToRequest",
-        value
-      );
-    },
-
     tearDown() {
-      if (this.__forwardRejection !== null) {
-        qx.core.Environment.set(
-          "qx.io.jsonrpc.forwardTransportPromiseRejectionToRequest",
-          this.__forwardRejection
-        );
-        this.__forwardRejection = null;
-      }
       this.getSandbox().restore();
       this.req.dispose();
     },
@@ -441,6 +378,137 @@ qx.Class.define("qx.test.io.jsonrpc.Client", {
     },
 
     /**
+     * Creates a client with a PostMessage transport whose endpoint discards
+     * all outgoing messages; incoming messages are passed to `handleIncoming()`
+     * @return {qx.io.jsonrpc.Client}
+     */
+    createPostMessageClient() {
+      const endpoint = {
+        addEventListener() {},
+        postMessage() {}
+      };
+      return new qx.io.jsonrpc.Client(
+        new qx.io.transport.PostMessage(endpoint)
+      );
+    },
+
+    /**
+     * Passes the given data to the client's `handleIncoming()` method
+     * @param {qx.io.jsonrpc.Client} client
+     * @param {String} json
+     * @return {Error|null} The exception thrown, if any
+     */
+    receive(client, json) {
+      try {
+        client.handleIncoming(json);
+      } catch (e) {
+        return e;
+      }
+      return null;
+    },
+
+    async "test: incoming error without a pending request does not reject other requests"() {
+      this.resetId();
+      const client = this.createPostMessageClient();
+      const errorSpy = this.spy();
+      client.addListener("error", evt => errorSpy(evt.getData()));
+      const request1 = new qx.io.jsonrpc.protocol.Request("foo", []);
+      const request2 = new qx.io.jsonrpc.protocol.Request("bar", []);
+      await client.send(request1);
+      await client.send(request2);
+      const promise1 = request1.getPromise();
+      const promise2 = request2.getPromise();
+      this.observePromise(promise1);
+      this.observePromise(promise2);
+      promise1.catch(() => {});
+      promise2.catch(() => {});
+      const exceptions = [
+        "helloworld!",
+        JSON.stringify({ jsonrpc: "2.0", result: 1, id: 99 })
+      ].map(json => this.receive(client, json));
+      await new Promise(resolve => setTimeout(resolve, 10));
+      this.assertPromisePending(promise1);
+      this.assertPromisePending(promise2);
+      this.assertCallCount(errorSpy, 2);
+      // an error which concerns no pending request is thrown for the transport
+      exceptions.forEach(e => this.assertInstance(e, qx.io.exception.Transport));
+      // a malformed response to request 2 rejects request 2 only
+      this.assertNull(
+        this.receive(client, JSON.stringify({ jsonrpc: "2.0", id: 2 }))
+      );
+      this.assertCallCount(errorSpy, 3);
+      this.receive(
+        client,
+        JSON.stringify({ jsonrpc: "2.0", result: "OK", id: 1 })
+      );
+      await new Promise(resolve => setTimeout(resolve, 10));
+      this.assertPromiseFulfilled(promise1);
+      this.assertEquals("OK", await promise1);
+      this.assertPromiseRejected(promise2);
+    },
+
+    async "test: an unknown id in a batch does not stop the other responses"() {
+      this.resetId();
+      const client = this.createPostMessageClient();
+      client.addListener("error", () => {});
+      const request = new qx.io.jsonrpc.protocol.Request("foo", []);
+      await client.send(request);
+      const promise = request.getPromise();
+      this.observePromise(promise);
+      promise.catch(() => {});
+      this.receive(
+        client,
+        JSON.stringify([
+          { jsonrpc: "2.0", result: 1, id: 99 },
+          { jsonrpc: "2.0", result: "OK", id: 1 }
+        ])
+      );
+      await new Promise(resolve => setTimeout(resolve, 10));
+      this.assertPromiseFulfilled(promise);
+      this.assertEquals("OK", await promise);
+    },
+
+    "test: an invalid HTTP response rejects only the requests sent with it"() {
+      this.resetId();
+      this.setUpFakeServer();
+      // the response to request 1 is invalid, request 2 is answered later
+      this.getServer().respondWith("POST", /.*/, xhr => {
+        const id = JSON.parse(xhr.requestBody).id;
+        xhr.respond(
+          200,
+          { "Content-Type": "application/json; charset=utf-8" },
+          id === 1
+            ? "helloworld!"
+            : JSON.stringify({ jsonrpc: "2.0", result: "OK", id })
+        );
+      });
+      this.getServer().autoRespond = false;
+      const client = new qx.io.jsonrpc.Client("http://jsonrpc");
+      const errorSpy = this.spy();
+      client.addListener("error", evt => errorSpy(evt.getData()));
+      const request1 = new qx.io.jsonrpc.protocol.Request("foo", []);
+      const request2 = new qx.io.jsonrpc.protocol.Request("bar", []);
+      const promise1 = request1.getPromise();
+      const promise2 = request2.getPromise();
+      this.observePromise(promise1);
+      this.observePromise(promise2);
+      promise1.catch(() => {});
+      promise2.catch(() => {});
+      client.send(request1);
+      client.send(request2);
+      this.getServer().respond();
+      this.wait(100, () => {
+        this.assertPromiseRejected(promise1);
+        this.assertPromiseFulfilled(promise2);
+        this.assertCalledOnce(errorSpy);
+        this.assertEquals(
+          qx.io.exception.Transport.INVALID_JSON,
+          errorSpy.getCall(0).args[0].code
+        );
+      });
+    },
+
+    /**
      * Issue #10739
      */
     testIssue10739() {
@@ -517,18 +585,18 @@ qx.Class.define("qx.test.io.jsonrpc.Client", {
      */
     async "test: a request which fails at the transport is released"() {
       this.resetId();
-      // v7 behavior: the transport error is reported by send()'s promise
-      this.setForwardTransportPromiseRejection(false);
       const transport = this.createStubbedTransport();
       transport.send.callsFake(() =>
         Promise.reject(this.createTransportException())
       );
 
       const client = new qx.io.jsonrpc.Client(transport);
+      client.addListener("error", () => {});
       const request = new qx.io.jsonrpc.protocol.Request("foo", ["bar"]);
+      await client.send(request);
       try {
-        await client.send(request);
-        throw new Error("send() should have been rejected.");
+        await request.getPromise();
+        throw new Error("The request should have been rejected.");
       } catch (e) {
         this.assertInstance(e, qx.io.exception.Transport);
       }
@@ -567,7 +635,6 @@ qx.Class.define("qx.test.io.jsonrpc.Client", {
      */
     async "test: every request which fails at the transport is rejected"() {
       this.resetId();
-      this.enableForwardTransportPromiseRejection();
       const transport = this.createStubbedTransport();
       transport.send.callsFake(() =>
         Promise.reject(this.createTransportException())
@@ -600,7 +667,6 @@ qx.Class.define("qx.test.io.jsonrpc.Client", {
      */
     async "test: a transport failure does not reject other pending requests"() {
       this.resetId();
-      this.enableForwardTransportPromiseRejection();
       const transport = this.createStubbedTransport();
       const client = new qx.io.jsonrpc.Client(transport);
 
@@ -651,7 +717,6 @@ qx.Class.define("qx.test.io.jsonrpc.Client", {
      */
     "test: a transport failure after dispose does not re-settle the request"() {
       this.resetId();
-      this.enableForwardTransportPromiseRejection();
       const transport = this.createStubbedTransport();
       this.failTransportAfterDelay(transport);
 
@@ -718,29 +783,31 @@ qx.Class.define("qx.test.io.jsonrpc.Client", {
     /**
      * Issue #10890
      */
-    async "test: a transport failure after dispose is reported to the caller"() {
+    async "test: a transport failure after dispose does not fail the disposed client"() {
       this.resetId();
-      // v7 behavior: the transport error is reported by send()'s promise
-      this.setForwardTransportPromiseRejection(false);
       const transport = this.createStubbedTransport();
       this.failTransportAfterDelay(transport);
 
       const client = new qx.io.jsonrpc.Client(transport);
       const request = new qx.io.jsonrpc.protocol.Request("foo", ["bar"]);
-      const sent = client.send(request);
+      await client.send(request);
       client.dispose();
 
       let exception;
       try {
-        await sent;
+        await request.getPromise();
       } catch (e) {
         exception = e;
       }
       this.assertInstance(
         exception,
-        qx.io.exception.Transport,
-        "The caller must see the transport error, not a failure of the disposed client."
+        qx.io.exception.Cancel,
+        "The request must be cancelled by dispose()."
       );
+
+      // the transport fails only now, which must not throw from the
+      // disposed client
+      await new qx.Promise(resolve => window.setTimeout(resolve, 100));
 
       transport.dispose();
     }
