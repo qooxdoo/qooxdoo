@@ -308,6 +308,23 @@ qx.Class.define("qx.test.util.Serializer", {
       );
     },
 
+    testJsonControlCharacters() {
+      var all = '"\\';
+      for (var i = 0; i < 0x20; i++) {
+        all += String.fromCharCode(i);
+      }
+      this.assertEquals(
+        '"a\\u001cb"',
+        this.__s.toJson("a" + String.fromCharCode(0x1c) + "b")
+      );
+      this.assertEquals(all, JSON.parse(this.__s.toJson(all)));
+      this.assertEquals(
+        1,
+        JSON.parse(this.__s.toJson({ 'a"b\\': 1 }))['a"b\\']
+      );
+      this.assertEquals('/"\\d/', JSON.parse(this.__s.toJson(/"\d/)));
+    },
+
     testJsonQxSerializer() {
       var qxSerializer = function (object) {
         if (object instanceof qx.ui.form.ListItem) {
