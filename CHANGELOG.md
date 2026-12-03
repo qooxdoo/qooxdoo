@@ -23,6 +23,10 @@
   the old format has to accept the ISO format. (#10900)
 
 ## Fixes
+- `qx.util.Serializer.toJson` wrote invalid JSON for a string with a control character other than
+  `\b`, `\t`, `\n`, `\f` and `\r` (for example U+001C), and for an object key or a regular
+  expression containing `"` or `\`, so a strict JSON parser rejected the result. These characters
+  are now escaped.
 - `qx serve` with a qooxdoo that was not installed from npm, for example one built from a git
   checkout, stopped at `>>> Building startpage...` with `ENOENT: no such file or directory, scandir
   '.../qx/tool/website/qx/tool/website/src'`. (#10738)
