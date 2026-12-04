@@ -267,7 +267,7 @@ qx.Class.define("qx.util.Serializer", {
           var returnValue = qxSerializer(object);
           // if we have something returned, return that
           if (returnValue != undefined) {
-            return '"' + returnValue + '"';
+            return JSON.stringify(String(returnValue));
           }
           // continue otherwise
         }
@@ -296,14 +296,14 @@ qx.Class.define("qx.util.Serializer", {
 
       // date objects with formater
       if (qx.lang.Type.isDate(object) && dateFormat != null) {
-        return '"' + dateFormat.format(object) + '"';
+        return JSON.stringify(dateFormat.format(object));
       }
 
       // javascript objects
       if (qx.lang.Type.isObject(object)) {
         result += "{";
         for (var key in object) {
-          result += '"' + key + '":' + qx.util.Serializer.toJson(object[key], qxSerializer, dateFormat) + ",";
+          result += JSON.stringify(key) + ":" + qx.util.Serializer.toJson(object[key], qxSerializer, dateFormat) + ",";
         }
         if (result != "{") {
           result = result.substring(0, result.length - 1);
@@ -313,21 +313,12 @@ qx.Class.define("qx.util.Serializer", {
 
       // strings
       if (qx.lang.Type.isString(object)) {
-        // escape
-        object = object.replace(/([\\])/g, "\\\\");
-        object = object.replace(/(["])/g, '\\"');
-        object = object.replace(/([\r])/g, "\\r");
-        object = object.replace(/([\f])/g, "\\f");
-        object = object.replace(/([\n])/g, "\\n");
-        object = object.replace(/([\t])/g, "\\t");
-        object = object.replace(/([\b])/g, "\\b");
-
-        return '"' + object + '"';
+        return JSON.stringify(object);
       }
 
       // Date and RegExp
       if (qx.lang.Type.isDate(object) || qx.lang.Type.isRegExp(object)) {
-        return '"' + object + '"';
+        return JSON.stringify(String(object));
       }
 
       // all other stuff
