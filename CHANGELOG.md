@@ -17,6 +17,11 @@ the old format has to accept the ISO format. (#10900)
 
 ## Bugfixes
 
+- `qx.util.Serializer.toJson` wrote invalid JSON for a string with a control character other than
+  `\b`, `\t`, `\n`, `\f` and `\r` (for example U+001C), and for an object key or a regular
+  expression containing `"` or `\`, so a strict JSON parser rejected the result. These characters
+  are now escaped.
+
 - With the Simple and Indigo themes, opening a date chooser or the popup of a
 date field logged `Error in the 'Appearance' queue: ... Error in property
 textColor of class qx.ui.basic.Label in method setThemedTextColor with incoming
