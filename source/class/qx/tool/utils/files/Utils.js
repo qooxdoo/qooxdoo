@@ -22,7 +22,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { stat, mkdir, readdir, rename, unlink, copyFile: fsCopyFile } = fs.promises;
+const { stat, mkdir, readdir, rename } = fs.promises;
 
 qx.Class.define("qx.tool.utils.files.Utils", {
   extend: qx.core.Object,
@@ -107,7 +107,9 @@ qx.Class.define("qx.tool.utils.files.Utils", {
      */
     async copyFile(from, to) {
       await qx.tool.utils.Utils.makeParentDir(to);
-      await fsCopyFile(from, to);
+      await fs.promises.copyFile(from, to);
+      let stat = await fs.promises.stat(from);
+      await fs.promises.chmod(to, stat.mode);
     },
 
     /**
