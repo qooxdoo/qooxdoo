@@ -87,19 +87,39 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
     },
 
     /**
-     * Compiles a fixture class and returns the names of its unresolved symbols.
+     * Compiles a fixture class.
      * @param {String} className the fixture class name (also its filename stem)
-     * @returns {String[]}
+     * @returns {{classFile: qx.tool.compiler.ClassFile, dbClassInfo: Object, markerIds: String[]}}
      */
-    __unresolvedSymbolsFor(className) {
+    __compileFixture(className) {
       const fs = require("fs");
       const path = require("path");
       let filename = path.join("unittest", "compiler", className + ".js");
       let src = fs.readFileSync(filename, "utf8");
       let classFile = new qx.tool.compiler.ClassFile(this.__createMetaDb(), this.__createConfig(), className, "");
       let result = classFile.compile(src, filename);
-      let unresolved = (result && result.dbClassInfo && result.dbClassInfo.unresolved) || [];
+      let dbClassInfo = (result && result.dbClassInfo) || {};
+      let markerIds = (dbClassInfo.markers || []).map(marker => marker.msgId);
+      return { classFile, dbClassInfo, markerIds };
+    },
+
+    /**
+     * Compiles a fixture class and returns the names of its unresolved symbols.
+     * @param {String} className the fixture class name (also its filename stem)
+     * @returns {String[]}
+     */
+    __unresolvedSymbolsFor(className) {
+      let unresolved = this.__compileFixture(className).dbClassInfo.unresolved || [];
       return unresolved.map(item => item.name);
+    },
+
+    /**
+     * Asserts that a marker was added
+     * @param {String[]} markerIds the marker ids of a compiled fixture
+     * @param {String} msgId the marker id, without the `qx.tool.compiler.` prefix
+     */
+    __assertMarker(markerIds, msgId) {
+      this.assertTrue(markerIds.includes("qx.tool.compiler." + msgId), "missing marker " + msgId + ", got: " + JSON.stringify(markerIds));
     },
 
     /**
@@ -150,6 +170,46 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
     // declarations must declare its bindings - GitHub issue #10623.
     "test object rest destructuring resolves (#10623)"() {
       this.__assertNoUnresolved("objectRestDestructuring");
+    },
+
+    // Holes in array-destructuring parameters (`([, b]) => b`) are `null` elements in
+    // the AST and used to crash the scope analysis.
+    "test array destructuring parameter with holes"() {
+      this.__assertNoUnresolved("arrayDestructuringHole");
+    },
+
+    // A spread in theme `aliases` / `meta` cannot be evaluated at compile time; it used to
+    // crash the compiler, now it is skipped with a marker and the literal entries are kept.
+    "test spread in theme aliases and meta"() {
+      let { dbClassInfo, markerIds } = this.__compileFixture("themeSpread");
+      this.assertJsonEquals({ icon: "my/icon" }, dbClassInfo.aliases);
+      this.assertJsonEquals({ color: "some.Class" }, dbClassInfo.themeMeta);
+      this.__assertMarker(markerIds, "class.invalidAliases");
+      this.__assertMarker(markerIds, "class.invalidThemeMeta");
+    },
+
+    // A spread in class `properties` / `events` used to crash the compiler; it is skipped with
+    // a marker, the literal entries are still recorded and the spread source is still a dependency.
+    "test spread in class properties and events"() {
+      let { classFile, dbClassInfo, markerIds } = this.__compileFixture("propertiesEventsSpread");
+      let meta = classFile.getOuterClassMeta();
+      this.assertArrayEquals(["foo"], Object.keys(meta.properties));
+      this.assertEquals("String", meta.properties.foo.check);
+      this.assertArrayEquals(["changeFoo"], Object.keys(meta.events));
+      this.__assertMarker(markerIds, "class.unsupportedPropertiesEntry");
+      this.__assertMarker(markerIds, "class.unsupportedEventsEntry");
+      this.assertTrue(!!dbClassInfo.dependsOn["some.Class"], "spread source should still be a dependency");
+    },
+
+    // The meta database reads `properties` / `events` with its own parser, which crashed on
+    // a spread in the same way.
+    async "test spread in class properties and events (meta data)"() {
+      const path = require("path");
+      let dir = path.join("unittest", "compiler");
+      let metaData = await new qx.tool.compiler.meta.StdClassParser().parse(".", dir, path.join(dir, "propertiesEventsSpread.js"));
+      this.assertArrayEquals(["foo"], Object.keys(metaData.properties));
+      this.assertEquals("String", metaData.properties.foo.check);
+      this.assertArrayEquals(["changeFoo"], Object.keys(metaData.events));
     },
 
     /**

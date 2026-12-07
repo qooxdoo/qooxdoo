@@ -258,6 +258,15 @@ qx.Class.define("qx.tool.compiler.Console", {
 
         "qx.tool.compiler.discovery.duplicateClassname": "Duplicate class name %1 found in files %2 and %3",
 
+        "qx.tool.compiler.class.invalidAliases":
+          "Theme 'aliases' must be an object literal of `name: \"path\"` entries to be resolved at compile time; other entries (eg a spread) are ignored",
+        "qx.tool.compiler.class.unsupportedPropertiesEntry":
+          "Only `name: definition` entries in 'properties' are recorded at compile time; other entries (eg a spread) are missing from the class meta data",
+        "qx.tool.compiler.class.unsupportedEventsEntry":
+          "Only `name: type` entries in 'events' are recorded at compile time; other entries (eg a spread) are missing from the class meta data",
+        "qx.tool.compiler.class.invalidThemeMeta":
+          "Theme 'meta' must be an object literal of `name: ThemeClass` entries to be resolved at compile time; other entries (eg a spread) are ignored",
+
         "qx.tool.compiler.maker.appNotHeadless":
           "Compiling application '%1' but the target supports non-headless output, you may find unwanted dependencies are loaded during startup",
 

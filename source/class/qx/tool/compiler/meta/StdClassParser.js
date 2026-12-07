@@ -346,6 +346,10 @@ qx.Class.define("qx.tool.compiler.meta.StdClassParser", {
           }
           eventPaths.forEach(eventPath => {
             let event = eventPath.node;
+            // eg `...other.EVENTS` cannot be evaluated here; ClassFile adds a marker for it
+            if (event.type != "ObjectProperty") {
+              return;
+            }
             let name = event.key.type === "StringLiteral" ? event.key.value : event.key.name;
             if (name && name[0] === "@") {
               eventAnnotations[name] = eventPath.get("value").toString();
@@ -454,6 +458,10 @@ qx.Class.define("qx.tool.compiler.meta.StdClassParser", {
       const traversePath = path => {
         path.skip();
         let property = path.node;
+        // eg `...other.PROPERTIES` cannot be evaluated here; ClassFile adds a marker for it
+        if (property.type != "ObjectProperty") {
+          return;
+        }
         let name = qx.tool.utils.BabelHelpers.collapseMemberExpression(property.key);
 
         let propMeta = (metaData.properties[name] = {});
