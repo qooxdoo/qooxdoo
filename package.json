@@ -94,7 +94,7 @@
     "fontkit": "^2.0.2",
     "gauge": "^2.7.4",
     "get-value": "^3.0.1",
-    "glob": "^7.1.6",
+    "glob": "^14.0.6",
     "image-size": "^2.0.4",
     "inquirer": "^12.11.1",
     "json-stable-stringify": "^1.0.2",
