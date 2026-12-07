@@ -1,5 +1,14 @@
 # Qooxdoo Release Notes
 
+## New feature for v7.9.4
+
+- Removing package dependencies with critical or high vulnerabilities #10979 raises the compiler's Node.js requirement to >= 20.11.0 (was >= 12), moves to ESLint 9, and replaces download/github-api in qx package install/update.
+
+- fix(jsonrpc): serialize messages with JSON.stringify instead of qx.util.Serializer #10968 sends a Date in JSON-RPC params as ISO 8601 (Date#toJSON) instead of Date#toString(), and NaN/Infinity as null.
+
+For a full list of changes see https://github.com/qooxdoo/qooxdoo/commits/master?branch=master&qualified_name=refs%2Fheads%2Fmaster&since=2026-06-07&until=2026-12-07
+
+
 ## New feature for v7.9.3
 
 For a full list of changes see https://github.com/qooxdoo/qooxdoo/commits/master?branch=master&qualified_name=refs%2Fheads%2Fmaster&since=2025-10-16&until=2026-06-06
