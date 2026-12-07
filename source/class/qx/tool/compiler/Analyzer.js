@@ -368,7 +368,11 @@ qx.Class.define("qx.tool.compiler.Analyzer", {
         classes.push(classname);
       };
 
-      let stackDepth = 0;
+      // A JSDoc type expression can nest generics, unions, records and function signatures
+      // (e.g. `Promise<{a: Map<K, V>, b: Array<T>}>`), so instead of splitting it apart we pick
+      // out every (dotted) name it mentions.  A name followed by `:` (or `?:`) is a record key,
+      // or `this:`/`new:` in a function type, and is not a type; quoted strings are skipped.
+      const TYPE_NAME = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)(\s*\??\s*:)?/g;
       const addType = str => {
         if (qx.lang.Type.isArray(str)) {
           str.forEach(addType);
@@ -377,29 +381,10 @@ qx.Class.define("qx.tool.compiler.Analyzer", {
         if (!str || typeof str != "string") {
           return;
         }
-        stackDepth++;
-        if (stackDepth > 100) {
-          throw new Error("Maximum stack depth exceeded");
-        }
-        try {
-          let pos = str.indexOf("|");
-          if (pos != -1) {
-            let parts = str.split("|");
-            parts.forEach(addType);
-            return;
+        for (let [, name, isKey] of str.matchAll(TYPE_NAME)) {
+          if (name && !isKey) {
+            requireClass(name);
           }
-          pos = str.indexOf("<");
-          if (pos == -1) {
-            requireClass(str);
-            return;
-          }
-          let base = str.substring(0, pos);
-          let lastPos = str.lastIndexOf(">");
-          let generic = str.substring(pos + 1, lastPos < 0 ? str.length : lastPos);
-          requireClass(base);
-          addType(generic);
-        } finally {
-          stackDepth--;
         }
       };
 
