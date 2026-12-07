@@ -723,7 +723,12 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
           } else if (param.type == "Identifier") {
             t.addDeclaration(param.name);
           } else if (param.type == "ArrayPattern") {
-            param.elements.forEach(elem => addDecl(elem));
+            // holes, as in `([, b]) => b`, are null elements
+            param.elements.forEach(elem => {
+              if (elem) {
+                addDecl(elem);
+              }
+            });
           } else if (param.type == "ObjectPattern") {
             param.properties.forEach(prop => {
               if (prop.type == "RestElement") {
@@ -1308,6 +1313,11 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
               t.addMarker("class.invalidProperties", prop.loc || null);
             } else {
               prop.value.properties.forEach(function (pdNode) {
+                // eg `...other.PROPERTIES` cannot be evaluated at compile time
+                if (pdNode.type != "ObjectProperty") {
+                  t.addMarker("class.unsupportedPropertiesEntry", pdNode.loc || null);
+                  return;
+                }
                 var propName = getKeyName(pdNode.key);
                 var meta = makeMeta("properties", propName, pdNode);
                 var data = collectJson(pdNode.value, true);
@@ -1373,6 +1383,11 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
             path.skip();
             if (prop.value.properties) {
               prop.value.properties.forEach(function (eventNode) {
+                // eg `...other.EVENTS` cannot be evaluated at compile time
+                if (eventNode.type != "ObjectProperty") {
+                  t.addMarker("class.unsupportedEventsEntry", eventNode.loc || null);
+                  return;
+                }
                 var eventName = getKeyName(eventNode.key);
                 var meta = makeMeta("events", eventName, eventNode);
                 meta.name = eventName;
@@ -1391,6 +1406,11 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
               var meta = makeMeta("aliases", null, prop);
               meta.aliasMap = {};
               prop.value.properties.forEach(function (aliasNode) {
+                // eg `...other.aliases` cannot be evaluated at compile time
+                if (aliasNode.type != "ObjectProperty") {
+                  t.addMarker("class.invalidAliases", aliasNode.loc || null);
+                  return;
+                }
                 var aliasName = getKeyName(aliasNode.key);
                 var aliasValue = getKeyName(aliasNode.value);
                 meta.aliasMap[aliasName] = aliasValue;
@@ -1404,6 +1424,11 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
               let meta = makeMeta("themeMeta", null, prop);
               meta.themeMetaMap = {};
               prop.value.properties.forEach(function (node) {
+                // eg `...other.meta` cannot be evaluated at compile time
+                if (node.type != "ObjectProperty") {
+                  t.addMarker("class.invalidThemeMeta", node.loc || null);
+                  return;
+                }
                 var key = getKeyName(node.key);
                 var value = collapseMemberExpression(node.value);
                 meta.themeMetaMap[key] = value;
