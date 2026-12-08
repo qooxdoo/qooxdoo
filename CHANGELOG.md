@@ -73,6 +73,10 @@ ignored with a warning.
 `Web server started, please browse to http://localhost:<port from compile.json>`.
 Only `--listen-port 9000` worked. Every spelling of the option now takes precedence
 over `compile.json`.
+- `qx lint` linted nothing when the compiler was installed outside the project, for
+example globally, and failed with `All files matched by '…/source/class/**/*.js'
+are ignored`. `--format=checkstyle` failed with `The checkstyle formatter is no longer
+part of core ESLint`. Both work again. (#10989)
 
 # v7.0.0
 
