@@ -99,6 +99,14 @@ qx.Class.define("qx.tool.cli.commands.Lint", {
 
       await this.__applyFixes(files);
 
+      let helperFilePath = require.main.path;
+      while (true) {
+        if (await fs.existsAsync(path.join(helperFilePath, "node_modules"))) {
+          break;
+        }
+        helperFilePath = path.dirname(helperFilePath);
+      }
+
       let config = qx.tool.cli.Cli.getInstance().getParsedArgs();
       let lintOptions = config.eslintConfig || {};
       lintOptions.extends = lintOptions.extends || ["@qooxdoo/qx/browser"];
@@ -111,7 +119,8 @@ qx.Class.define("qx.tool.cli.commands.Lint", {
       lintOptions.parserOptions = lintOptions.parserOptions || {};
       lintOptions.parserOptions.requireConfigFile = false;
       lintOptions.parserOptions.babelOptions = {
-        plugins: [require.resolve("@babel/plugin-syntax-jsx")],
+        cwd: helperFilePath,
+        plugins: ["@babel/plugin-syntax-jsx"],
 
         parserOpts: {
           allowSuperOutsideMethod: true
