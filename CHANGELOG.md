@@ -77,6 +77,10 @@ The compiler has received an overhaul, which includes the following changes:
   `.po` file) together with their comments, and wrote an invalid entry with only
   `#. NO LONGER USED` and `msgstr ""` in their place. Obsolete entries are now kept unchanged at
   the end of the file.
+- `qx.util.Serializer.toJson` wrote invalid JSON for a string with a control character other than
+  `\b`, `\t`, `\n`, `\f` and `\r` (for example U+001C), and for an object key or a regular
+  expression containing `"` or `\`, so a strict JSON parser rejected the result. These characters
+  are now escaped.
 - `qx serve` with a qooxdoo that was not installed from npm, for example one built from a git
   checkout, stopped at `>>> Building startpage...` with `ENOENT: no such file or directory, scandir
   '.../qx/tool/website/qx/tool/website/src'`. (#10738)
