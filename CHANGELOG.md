@@ -49,6 +49,13 @@ The compiler has received an overhaul, which includes the following changes:
   this mainly affects the `qx.ui.list.*`, `qx.ui.virtual.*`, `qx.ui.treevirtual.*` classes but there are a few more as well.
 
 ## Fixes
+- `qx lint` failed with `The codeframe formatter is no longer part of core ESLint`
+  as soon as it found a problem, unless the project had its own copy of
+  `eslint-formatter-codeframe`, for example when the compiler is installed globally.
+  `--format` set to `unix`, `compact`, `checkstyle`, `junit`, `tap`, `visualstudio` or
+  `jslint-xml` failed the same way; all of them work again.
+- With more than 150 problems and no `--format`, `qx lint` announced `switching to
+  "compact" style report` but kept the slow default report; it now writes the compact report.
 - `qx compile --watch` did not pick up a new class when the file that uses it was saved
   before the new class file: it kept warning `Unresolved use of symbol` for the new class
   and left it out of the application until the compiler was restarted.
