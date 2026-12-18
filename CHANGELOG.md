@@ -2,6 +2,13 @@
 
 ## Fixes
 
+- `qx lint` failed with `The codeframe formatter is no longer part of core ESLint`
+  as soon as it found a problem, unless the project had its own copy of
+  `eslint-formatter-codeframe`, for example when the compiler is installed globally.
+  `--format` set to `unix`, `compact`, `checkstyle`, `junit`, `tap`, `visualstudio` or
+  `jslint-xml` failed the same way; all of them work again.
+- With more than 150 problems and no `--format`, `qx lint` announced `switching to
+  "compact" style report` but kept the slow default report; it now writes the compact report.
 
 
 # 8.0.0-beta.4
