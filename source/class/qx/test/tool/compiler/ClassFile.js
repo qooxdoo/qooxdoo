@@ -52,7 +52,7 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
      * @returns {Object}
      */
     __createMetaDb() {
-      const knownClasses = ["qx.Class", "qx.core.Object", "qx.data.Array", "qx.application.Standalone", "qx.ui.container.Composite", "my.application.control.EditableList", "some.Class"];
+      const knownClasses = ["qx.Class", "qx.core.Object", "qx.data.Array", "qx.application.Standalone", "qx.ui.container.Composite", "my.application.control.EditableList", "some.Class", "qx.decorator", "my.MMixin"];
       const known = {};
       const packages = {};
       for (let cls of knownClasses) {
@@ -210,6 +210,62 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
       this.assertArrayEquals(["foo"], Object.keys(metaData.properties));
       this.assertEquals("String", metaData.properties.foo.check);
       this.assertArrayEquals(["changeFoo"], Object.keys(metaData.events));
+    },
+
+    // ES6 classes with the decorator `@qx.decorator.Class` are Qooxdoo classes
+    "test ES6 class with decorators"() {
+      this.__assertNoUnresolved("decoratedClass");
+      let { classFile, dbClassInfo, markerIds } = this.__compileFixture("decoratedClass");
+      this.assertJsonEquals([], markerIds);
+      this.assertEquals("qx.core.Object", dbClassInfo.extends);
+      this.assertArrayEquals(["my.MMixin"], dbClassInfo.include);
+      this.assertTrue(dbClassInfo.dependsOn["qx.core.Object"].load);
+      this.assertTrue(dbClassInfo.dependsOn["qx.decorator"].load);
+      this.assertTrue(dbClassInfo.dependsOn["my.MMixin"].load);
+      // Used in the arguments of a decorator, which are evaluated when the class is loaded
+      this.assertTrue(dbClassInfo.dependsOn["some.Class"].load);
+      this.assertTrue(!dbClassInfo.dependsOn["qx.data.Array"].load);
+
+      let meta = classFile.getOuterClassMeta();
+      this.assertEquals("decoratedClass", meta.className);
+      this.assertArrayEquals(["heading", "item"], Object.keys(meta.properties));
+      this.assertEquals("String", meta.properties.heading.check);
+      this.assertEquals("none", meta.properties.heading.defaultValue);
+      this.assertTrue(meta.properties.item.allowNull);
+    },
+
+    // `this.base` relies on `qx.Class.define`
+    "test this.base in an ES6 class"() {
+      this.__assertMarker(this.__compileFixture("decoratedClassBase").markerIds, "compiler.baseInNativeClass");
+    },
+
+    "test ES6 class with a decorator without a name"() {
+      let { dbClassInfo, markerIds } = this.__compileFixture("decoratedClassNoName");
+      this.__assertMarker(markerIds, "compiler.missingNativeClassName");
+      this.assertTrue(dbClassInfo.fatalCompileError);
+    },
+
+    async "test ES6 class with decorators (meta data)"() {
+      const path = require("path");
+      let dir = path.join("unittest", "compiler");
+      let metaData = await new qx.tool.compiler.meta.StdClassParser().parse(".", dir, path.join(dir, "decoratedClass.js"));
+      this.assertEquals("class", metaData.type);
+      this.assertEquals("decoratedClass", metaData.className);
+      this.assertEquals("qx.core.Object", metaData.superClass);
+      this.assertArrayEquals(["my.MMixin"], metaData.mixins);
+      this.assertArrayEquals(["saved"], Object.keys(metaData.events));
+      this.assertArrayEquals(["heading", "item"], Object.keys(metaData.properties));
+      this.assertEquals("String", metaData.properties.heading.check);
+      this.assertEquals('"none"', metaData.properties.heading.init);
+      this.assertTrue(metaData.properties.item.nullable);
+      this.assertArrayEquals(["heading", "items"], metaData.construct.params.map(param => param.name.replace(/^\.\.\./, "")));
+      this.assertArrayEquals(["getCount", "_applyHeading"], Object.keys(metaData.members));
+      this.assertEquals("protected", metaData.members._applyHeading.access);
+      this.assertArrayEquals(["new some.Class()"], metaData.members.getCount.annotation);
+      this.assertArrayEquals(["LIMIT", "getCreated"], Object.keys(metaData.statics));
+      this.assertEquals("10", metaData.statics.LIMIT.init);
+      this.assertTrue(!!metaData.destruct);
+      this.assertTrue(metaData.uses.includes("qx.data.Array"));
     },
 
     /**

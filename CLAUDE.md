@@ -38,6 +38,8 @@ qx.Class.define("my.namespace.ClassName", {
 });
 ```
 
+A class can also be written as an ES6 class with the decorators in `qx.decorator` (see `docs/core/es6_classes.md`). Do not use this in classes that the compiler consists of: `known-good/` cannot compile them.
+
 **Gotchas:**
 - Constructor MUST call `super()` at the beginning (v8 requirement)
 - Destructor key is `destruct`, not `destructor`

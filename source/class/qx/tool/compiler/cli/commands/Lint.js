@@ -326,6 +326,10 @@ qx.Class.define("qx.tool.compiler.cli.commands.Lint", {
             }
           }
         }
+        if (configItem.requires || !configItem.ignores) {
+          flatConfig.push(this.__getNativeClassConfig());
+        }
+
         // Create processed config without extends/requires
         let processedConfig = { ...configItem };
         delete processedConfig.extends;
@@ -341,7 +345,8 @@ qx.Class.define("qx.tool.compiler.cli.commands.Lint", {
                 cwd: helperFilePath,
                 plugins: ["@babel/plugin-syntax-jsx"],
                 parserOpts: {
-                  allowSuperOutsideMethod: true
+                  allowSuperOutsideMethod: true,
+                  plugins: ["decorators", "decoratorAutoAccessors"]
                 }
               },
               sourceType: "script",
@@ -373,6 +378,49 @@ qx.Class.define("qx.tool.compiler.cli.commands.Lint", {
       }
 
       return flatConfig;
+    },
+
+    /**
+     * Returns the ESLint configuration for ES6 classes with the decorator `@qx.decorator.Class`
+     *
+     * @return {Object} item of a flat configuration
+     */
+    __getNativeClassConfig() {
+      return {
+        plugins: {
+          "qx-native-class": {
+            rules: {
+              // The class is used through its full name, so `no-unused-vars` must not report it
+              "uses-class": {
+                create(context) {
+                  return {
+                    ClassDeclaration(node) {
+                      const { sourceCode } = context;
+                      const isQxClass = (node.decorators || []).some(
+                        ({ expression }) =>
+                          expression.type === "CallExpression" && sourceCode.getText(expression.callee) === "qx.decorator.Class"
+                      );
+
+                      if (isQxClass && node.id) {
+                        sourceCode.markVariableAsUsed(node.id.name, node.parent);
+                      }
+                    }
+                  };
+                }
+              }
+            }
+          }
+        },
+
+        rules: {
+          "qx-native-class/uses-class": "error",
+          // Decorators are functions with capitalized names
+          "new-cap": ["error", { capIsNewExceptionPattern: "^qx\\.decorator\\." }],
+
+          // Not checked for the members of `qx.Class.define` either
+          "class-methods-use-this": "off"
+        }
+      };
     },
 
     /**
