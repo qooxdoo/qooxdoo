@@ -599,6 +599,15 @@ qx.Class.define("qx.ui.table.pane.Scroller", {
     },
 
     /**
+     * Event handler. Called when the height of the rows has changed.
+     */
+    onRowHeightChanged() {
+      this.updateVerScrollBarMaximum();
+      this.__tablePane.updateContent(true);
+      this._updateFocusIndicator();
+    },
+
+    /**
      * Event handler. Called when the visibility of a column has changed.
      */
     onColVisibilityChanged() {

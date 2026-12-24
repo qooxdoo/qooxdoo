@@ -260,6 +260,8 @@ The compiler has received an overhaul, which includes the following changes:
 
 ## Fixes
 
+- `qx.ui.table.Table` shows its rows in the new height when `rowHeight` changes, also when a theme
+  sets it.
 - Restored `clone()` method in `qx.core.Object` that was accidentally removed. The method has been adapted to work with the new v8 property system.
 - Improved `assertInterface()` to detect and report when parameters are in wrong order. If you accidentally swap the object and interface parameters, you now get a helpful error message explaining the correct usage.
 
