@@ -6,41 +6,21 @@
  * Needs the npm package `playwright`.
  */
 const assert = require("assert");
-const fs = require("fs");
-const http = require("http");
 const path = require("path");
 const { chromium } = require("playwright");
+const { startServer } = require("./server");
 
-const ROOT = path.join(__dirname, "../compiled/source");
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 const screenshots = process.argv.find(arg => arg.startsWith("--screenshots="))?.split("=")[1];
-
-const server = http.createServer((request, response) => {
-  let file = path.join(ROOT, decodeURIComponent(new URL(request.url, "http://localhost").pathname));
-  if (file.endsWith(path.sep)) {
-    file += "index.html";
-  }
-  if (file.endsWith("favicon.ico")) {
-    response.writeHead(204).end();
-    return;
-  }
-  if (!file.startsWith(ROOT) || !fs.existsSync(file)) {
-    response.writeHead(404).end();
-    return;
-  }
-  response.writeHead(200, { "content-type": MIME[path.extname(file)] || "application/octet-stream" });
-  fs.createReadStream(file).pipe(response);
-});
 
 /** Runs all tests, each with a new main window. */
 async function main() {
-  await new Promise(resolve => server.listen(0, resolve));
+  const { server, url } = await startServer();
   const browser = await chromium.launch({ headless: !process.argv.includes("--headed") });
   const only = process.argv.find(arg => arg.startsWith("--only="))?.split("=")[1];
   let failed = 0;
 
   const runTest = async (name, test) => {
-    const context = await browser.newContext({ viewport: null, deviceScaleFactor: undefined });
+    const context = await browser.newContext({ viewport: null });
     context.setDefaultTimeout(5000);
     const errors = [];
     const watch = page => {
@@ -55,7 +35,7 @@ async function main() {
     context.on("page", watch);
     const page = await context.newPage();
     try {
-      await page.goto(`http://localhost:${server.address().port}/nativewindow/`);
+      await page.goto(url, { timeout: 60000 });
       await page.waitForFunction(() => window.qx?.core?.Init?.getApplication?.()?.getQxObject("log")?.getBounds());
       await test(new App(page));
       assert.deepStrictEqual(errors, []);
@@ -365,36 +345,6 @@ const tests = {
     await details.keyboard.type("B");
     await app.until("app => app.getQxObject('details/title').getValue() === 'B'");
     await Promise.all([details.waitForEvent("close"), widgets.waitForEvent("close"), app.page.reload()]);
-  },
-
-  // Needs --headed, because headless windows are never hidden
-  async "the native window stays fast while the main window is hidden"(app) {
-    const popup = await app.openWindow("openWidgets");
-    // a new tab in the main window hides it
-    const [other] = await Promise.all([app.page.waitForEvent("popup"), app.eval("() => { window.open('about:blank'); }")]);
-    await other.waitForTimeout(300);
-    if (!(await app.eval("() => document.hidden"))) {
-      console.log("skipped (needs --headed):");
-      return;
-    }
-    assert.strictEqual(await popup.evaluate(() => document.hidden), false);
-    // Six timeouts of 20 ms in a row. Chrome lets a hidden window run timers once per second.
-    const measure = timers => app.eval(`async () => {
-      const start = performance.now();
-      for (let i = 0; i < 6; i++) {
-        await new Promise(resolve => ${timers}.setTimeout(resolve, 20));
-      }
-      return performance.now() - start;
-    }`);
-    const [native, registry] = [await measure("window"), await measure("qx.bom.WindowRegistry")];
-    console.log(`        6 x 20 ms: ${Math.round(native)} ms with window.setTimeout, ${Math.round(registry)} ms with the registry`);
-    assert(registry < 600, `${registry} ms`);
-    // animation frames stop in a hidden window
-    await app.eval("() => new Promise(resolve => qx.bom.AnimationFrame.request(resolve))");
-    await app.click(popup, "widgets/selectBox");
-    await app.clickText(popup, "Thesis");
-    await app.logged("select box: Thesis");
-    await other.close();
   },
 
   async "reloading a native window closes it"(app) {

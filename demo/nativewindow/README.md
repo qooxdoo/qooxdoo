@@ -1,0 +1,18 @@
+# Native windows
+
+Prototype of an application which uses native browser windows, see
+[Native Window](../../docs/desktop/widget/nativewindow.md).
+
+```bash
+cd ../.. && npm ci && ./bootstrap-compiler   # once
+cd demo/nativewindow
+../../bin/source/qx serve                    # then open http://localhost:8080/nativewindow/
+```
+
+Tests with real windows, which need the npm package `playwright` and its Chromium:
+
+```bash
+../../bin/source/qx compile
+node test/run.js      # mouse and keyboard input
+node test/hidden.js   # timers while the main window is hidden, needs a display
+```
