@@ -93,9 +93,9 @@ qx.Class.define("qx.tool.compiler.cli.commands.Lint", {
       cmd.addFlag(
         new qx.tool.cli.Flag("format").set({
           shortCode: "f",
-          description: "use a specific output format",
-          type: "string",
-          value: "codeframe"
+          description:
+            'use a specific output format (default "codeframe", or "compact" for more than 150 problems)',
+          type: "string"
         })
       );
 
@@ -164,8 +164,6 @@ qx.Class.define("qx.tool.compiler.cli.commands.Lint", {
         }
         if (report.errorCount > 0 || report.warningCount > 0) {
           let outputFormat = this.argv.format || "codeframe";
-          const formatter = await linter.loadFormatter(outputFormat);
-          const s = formatter.format(report);
           // If there are too many errors, the pretty formatter is appallingly slow so if the
           // user has not specified a format, change to compact mode
           const maxDefaultFormatErrorCount = 150;
@@ -185,6 +183,10 @@ qx.Class.define("qx.tool.compiler.cli.commands.Lint", {
               );
             }
           }
+          const formatter = await linter.loadFormatter(
+            this.__resolveFormatter(outputFormat)
+          );
+          const s = formatter.format(report);
           if (this.argv.outputFile) {
             if (this.argv.verbose) {
               qx.tool.compiler.Console.info(
@@ -213,6 +215,23 @@ qx.Class.define("qx.tool.compiler.cli.commands.Lint", {
         } else {
           qx.tool.compiler.Console.info("No errors found!");
         }
+      }
+    },
+
+    /**
+     * Resolves a formatter installed with the compiler, such as the default
+     * "codeframe" or "checkstyle", to its path. ESLint looks a formatter name
+     * up from its cwd, which is the project, so any other name is passed on
+     * unchanged and ESLint resolves it as before.
+     *
+     * @param {String} name the formatter named by --format
+     * @return {String} the path of the compiler's formatter, or the name
+     */
+    __resolveFormatter(name) {
+      try {
+        return require.resolve("eslint-formatter-" + name);
+      } catch (e) {
+        return name;
       }
     },
 
