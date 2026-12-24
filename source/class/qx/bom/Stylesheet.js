@@ -32,6 +32,75 @@ qx.Bootstrap.define("qx.bom.Stylesheet", {
 
   statics: {
     /**
+     * @type {WeakMap<CSSStyleSheet, Map<Document, CSSStyleSheet>>} the copies of
+     * the stylesheets of the main document in the other documents
+     */
+    __copies: new WeakMap(),
+
+    /** @type {Document[]} documents with copies of the stylesheets */
+    __documents: [],
+
+    /**
+     * Copies all stylesheets of the main document to the document of a secondary
+     * window. Later changes of the stylesheets are applied to the copies as well,
+     * if they are made with the methods of this class.
+     *
+     * @param doc {Document} the document of the secondary window
+     */
+    addDocument(doc) {
+      if (doc === document || this.__documents.includes(doc)) {
+        return;
+      }
+      this.__documents.push(doc);
+      document.querySelectorAll("style, link[rel~=stylesheet]").forEach(elem => {
+        if (elem.localName === "link") {
+          this.includeFile(elem.href, doc);
+        } else if (elem.sheet) {
+          this.__copySheet(elem.sheet, doc);
+        }
+      });
+    },
+
+    /**
+     * Stops updating the stylesheets of a document.
+     *
+     * @param doc {Document} the document of the secondary window
+     */
+    removeDocument(doc) {
+      const index = this.__documents.indexOf(doc);
+      if (index >= 0) {
+        this.__documents.splice(index, 1);
+      }
+    },
+
+    /**
+     * @param sheet {CSSStyleSheet} stylesheet in the main document
+     * @param doc {Document} the target document
+     */
+    __copySheet(sheet, doc) {
+      const elem = doc.createElement("style");
+      elem.textContent = Array.from(sheet.cssRules, rule => rule.cssText).join("\n");
+      doc.head.appendChild(elem);
+      if (!this.__copies.has(sheet)) {
+        this.__copies.set(sheet, new Map());
+      }
+      this.__copies.get(sheet).set(doc, elem.sheet);
+    },
+
+    /**
+     * Calls a function with the copies of a stylesheet.
+     *
+     * @param sheet {CSSStyleSheet} stylesheet in the main document
+     * @param callback {Function} called with each copy
+     */
+    __forEachCopy(sheet, callback) {
+      const copies = this.__documents.length && this.__copies.get(sheet);
+      if (copies) {
+        this.__documents.forEach(doc => copies.has(doc) && callback(copies.get(doc)));
+      }
+    },
+
+    /**
      * Include a CSS file
      *
      * <em>Note:</em> Using a resource ID as the <code>href</code> parameter
@@ -54,6 +123,10 @@ qx.Bootstrap.define("qx.bom.Stylesheet", {
 
       var head = doc.getElementsByTagName("head")[0];
       head.appendChild(el);
+
+      if (doc === document) {
+        this.__documents.forEach(other => this.includeFile(el.href, other));
+      }
     },
 
     /**
@@ -80,6 +153,7 @@ qx.Bootstrap.define("qx.bom.Stylesheet", {
         }
 
         document.getElementsByTagName("head")[0].appendChild(elem);
+        this.__documents.forEach(doc => this.__copySheet(elem.sheet, doc));
         return elem.sheet;
       }
     },
@@ -107,6 +181,7 @@ qx.Bootstrap.define("qx.bom.Stylesheet", {
       } else {
         sheet.addRule(selector, entry);
       }
+      this.__forEachCopy(sheet, copy => this.addRule(copy, selector, entry));
     },
 
     /**
@@ -135,6 +210,19 @@ qx.Bootstrap.define("qx.bom.Stylesheet", {
           }
         }
       }
+      this.__forEachCopy(sheet, copy => this.removeRule(copy, selector));
+    },
+
+    /**
+     * Insert a complete CSS rule at the end of a stylesheet. In contrast to
+     * {@link #addRule}, this works for at-rules such as `@font-face`.
+     *
+     * @param sheet {CSSStyleSheet} the target stylesheet
+     * @param rule {String} the rule with its braces
+     */
+    insertRule(sheet, rule) {
+      sheet.insertRule(rule, sheet.cssRules.length);
+      this.__forEachCopy(sheet, copy => this.insertRule(copy, rule));
     },
 
     /**
@@ -142,6 +230,7 @@ qx.Bootstrap.define("qx.bom.Stylesheet", {
      * @param sheet {Object} the stylesheet object
      */
     removeSheet(sheet) {
+      this.__forEachCopy(sheet, copy => copy.ownerNode.remove());
       var owner = sheet.ownerNode ? sheet.ownerNode : sheet.owningElement;
       qx.dom.Element.removeChild(owner, owner.parentNode);
     },
@@ -167,6 +256,7 @@ qx.Bootstrap.define("qx.bom.Stylesheet", {
           sheet.removeRule(i);
         }
       }
+      this.__forEachCopy(sheet, copy => this.removeAllRules(copy));
     },
 
     /**
@@ -181,6 +271,7 @@ qx.Bootstrap.define("qx.bom.Stylesheet", {
       } else {
         sheet.insertRule('@import "' + url + '";', sheet.cssRules.length);
       }
+      this.__forEachCopy(sheet, copy => this.addImport(copy, url));
     },
 
     /**
@@ -212,6 +303,7 @@ qx.Bootstrap.define("qx.bom.Stylesheet", {
           }
         }
       }
+      this.__forEachCopy(sheet, copy => this.removeImport(copy, url));
     },
 
     /**
@@ -237,6 +329,7 @@ qx.Bootstrap.define("qx.bom.Stylesheet", {
           }
         }
       }
+      this.__forEachCopy(sheet, copy => this.removeAllImports(copy));
     }
   }
 });

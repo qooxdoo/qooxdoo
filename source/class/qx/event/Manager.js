@@ -973,6 +973,11 @@ qx.Class.define("qx.event.Manager", {
      * Dispose the event manager
      */
     dispose() {
+      // Already disposed, e.g. before the `unload` event of the window
+      if (!this.__registration) {
+        return;
+      }
+
       // Remove from manager list
       this.__registration.removeManager(this);
 

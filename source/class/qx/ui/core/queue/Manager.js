@@ -301,12 +301,14 @@ qx.Class.define("qx.ui.core.queue.Manager", {
     qx.html.Element._scheduleFlush = statics.scheduleFlush;
 
     // Register to user action
-    qx.event.Registration.addListener(
-      window,
-      "useraction",
-      qx.core.Environment.get("event.touch")
-        ? statics.__onUserAction
-        : statics.flush
+    qx.bom.WindowRegistry.observe(win =>
+      qx.event.Registration.addListener(
+        win,
+        "useraction",
+        qx.core.Environment.get("event.touch")
+          ? statics.__onUserAction
+          : statics.flush
+      )
     );
   }
 });

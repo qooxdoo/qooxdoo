@@ -200,6 +200,12 @@ qx.Mixin.define("qx.ui.core.MPlacement", {
   },
 
   members: {
+    /**
+     * @type {qx.ui.root.Abstract?} the root from which the widget was moved to a
+     * {@link qx.ui.window.NativeWindow}
+     */
+    __homeRoot: null,
+
     __ptwLiveUpdater: null,
     __ptwLiveDisappearListener: null,
     __ptwLiveUpdateDisappearListener: null,
@@ -337,6 +343,46 @@ qx.Mixin.define("qx.ui.core.MPlacement", {
     },
 
     /**
+     * Moves this widget to the browser window of another widget. This does
+     * nothing if it is in this window already, or if it is not a direct child of
+     * a root widget.
+     *
+     * @param widget {qx.ui.core.LayoutItem} the other widget
+     */
+    moveToWindowOf(widget) {
+      const root = widget.getApplicationRoot();
+      const parent = this.getLayoutParent();
+      if (parent === root || (parent && !parent.isRootWidget())) {
+        return;
+      }
+      if (root.isNativeWindow()) {
+        this.__homeRoot =
+          parent && !parent.isNativeWindow()
+            ? parent
+            : this.__homeRoot || qx.core.Init.getApplication().getRoot();
+        root.add(this);
+      } else if (parent && parent.isNativeWindow()) {
+        this.moveToHomeWindow();
+      }
+    },
+
+    /**
+     * Moves this widget back to the root from which {@link #moveToWindowOf} took
+     * it.
+     *
+     * @return {Boolean} `false` if the widget has not been moved
+     */
+    moveToHomeWindow() {
+      if (!this.__homeRoot) {
+        return false;
+      }
+      const root = this.__homeRoot;
+      this.__homeRoot = null;
+      root.add(this);
+      return true;
+    },
+
+    /**
      * Places the widget to another (at least laid out) widget. The DOM
      * element is not needed, but the bounds are needed to compute the
      * location of the widget to align to.
@@ -347,6 +393,10 @@ qx.Mixin.define("qx.ui.core.MPlacement", {
      * @return {Boolean} true if the widget was successfully placed
      */
     placeToWidget(target, liveupdate) {
+      if (!target.isDisposed()) {
+        this.moveToWindowOf(target);
+      }
+
       // A liveupdate placement keeps a global qx.event.Idle "interval" listener
       // alive until the placing widget (this) disappears or is destructed. If
       // the target is disposed first - e.g. its window/tab is closed while the
@@ -447,6 +497,11 @@ qx.Mixin.define("qx.ui.core.MPlacement", {
      * @param event {qx.event.type.Pointer} Pointer event to align to
      */
     placeToPointer(event) {
+      const target = event.getTarget();
+      if (target instanceof qx.ui.core.LayoutItem) {
+        this.moveToWindowOf(target);
+      }
+
       var left = Math.round(event.getDocumentLeft());
       var top = Math.round(event.getDocumentTop());
 

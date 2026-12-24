@@ -56,7 +56,13 @@ qx.Class.define("qx.event.handler.DragDrop", {
       true
     );
 
-    qx.event.Registration.addListener(window, "blur", this._onWindowBlur, this);
+    this.__window = manager.getWindow();
+    qx.event.Registration.addListener(
+      this.__window,
+      "blur",
+      this._onWindowBlur,
+      this
+    );
 
     // Initialize data structures
     this.__rebuildStructures();
@@ -120,6 +126,7 @@ qx.Class.define("qx.event.handler.DragDrop", {
 
   members: {
     __manager: null,
+    __window: null,
     __root: null,
     __dropTarget: null,
     __dragTarget: null,
@@ -874,14 +881,15 @@ qx.Class.define("qx.event.handler.DragDrop", {
 
   destruct() {
     qx.event.Registration.removeListener(
-      window,
+      this.__window,
       "blur",
       this._onWindowBlur,
       this
     );
 
     // Clear fields
-    this.__dragTarget =
+    this.__window =
+      this.__dragTarget =
       this.__dropTarget =
       this.__manager =
       this.__root =

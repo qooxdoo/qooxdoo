@@ -281,7 +281,11 @@ qx.Class.define("qx.event.handler.Gesture", {
   defer(statics) {
     qx.event.Registration.addHandler(statics);
     qx.event.Registration.addListener(window, "appinitialized", () => {
-      qx.event.Registration.getManager(document).getHandler(statics);
+      // Gestures such as "tap" are not registered per element, so the handler has
+      // to be created explicitly for each window.
+      qx.bom.WindowRegistry.observe(win =>
+        qx.event.Registration.getManager(win).getHandler(statics)
+      );
     });
   }
 });

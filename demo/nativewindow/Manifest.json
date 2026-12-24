@@ -1,0 +1,20 @@
+{
+  "$schema": "https://qooxdoo.org/schema/Manifest-2-0-0.json",
+  "info": {
+    "name": "nativewindow",
+    "summary": "Prototype of native browser windows as parts of a qooxdoo application",
+    "version": "1.0.0",
+    "license": "MIT",
+    "authors": []
+  },
+  "provides": {
+    "namespace": "nativewindow",
+    "encoding": "utf-8",
+    "class": "source/class",
+    "resource": "source/resource",
+    "translation": "source/translation"
+  },
+  "requires": {
+    "@qooxdoo/framework": "^8.0.0-beta"
+  }
+}
