@@ -27,6 +27,9 @@ The application in `demo/nativewindow` contains such a window.
   nothing is lost, and `beforeClose` can still prevent closing.
 - Children can be added and removed in both states. `open()` brings the native
   window to the front if the content is there, and `close()` closes both.
+- A modal window stays modal: while it is detached, it blocks the window from which
+  it came, but not the other windows in it.
+- Listeners for keys on the window work in both states.
 - `detach()` and `attach()` do the same as the user, with the events
   `beforeDetach`, `detach` and `attach`.
 - `showDetach` hides the button, and `allowDetach` disables it, like
@@ -38,8 +41,7 @@ The application in `demo/nativewindow` contains such a window.
   has blocked it, and the content stays in the window.
 - While it is detached, `isVisible()` returns `false` and `getMode()` returns
   `"detached"`.
-- A modal window does not block the main window while it is detached.
-- Events of the content do not bubble to the window while it is detached. Add
-  listeners, for instance for keys, to `getChildrenContainer()`.
+- Events of the content, except for keys, do not bubble to the window while it is
+  detached. Add listeners for them to `getChildrenContainer()`.
 - A theme of your own needs an entry for `window/detach-button`, unless it extends
   the appearance of one of qooxdoo's themes.

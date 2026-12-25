@@ -30,10 +30,13 @@
  * and removed, `open` brings the native window to the front if the content is
  * there, and `close` closes both windows.
  *
- * A modal window does not block the main window while it is detached. Events of
- * the content bubble to the native window then, and not to this window. Listen
- * on the container returned by {@link #getChildrenContainer} to get them in both
- * states.
+ * A modal window stays modal while it is detached: it blocks the window from
+ * which it came, but not the other windows in it.
+ *
+ * Events of the content bubble to the native window while it is detached. Key
+ * events are passed on to this window, so that a listener for Escape, for
+ * instance, works in both states. For other events, listen on the container
+ * returned by {@link #getChildrenContainer}.
  *
  * @childControl detach-button {qx.ui.form.Button} button to open the content in a native window
  */
@@ -80,6 +83,9 @@ qx.Class.define("qx.ui.window.DetachableWindow", {
 
     /** @type {qx.ui.container.Composite?} contains the pane and the status bar in the native window */
     __nativeContainer: null,
+
+    /** @type {qx.ui.core.Blocker?} blocks the parent while a modal window is detached */
+    __parentBlocker: null,
 
     /** @type {Boolean} whether the content is in the native window */
     __detached: false,
@@ -145,6 +151,7 @@ qx.Class.define("qx.ui.window.DetachableWindow", {
         this.__nativeContainer.add(statusbar);
       }
       this.setVisibility("hidden");
+      this.__updateParentBlocker();
       this.fireEvent("detach");
       return true;
     },
@@ -270,6 +277,52 @@ qx.Class.define("qx.ui.window.DetachableWindow", {
       }
     },
 
+    // overridden
+    _applyModal(value, old) {
+      super._applyModal(value, old);
+      this.__updateParentBlocker();
+    },
+
+    /**
+     * Blocks the content of the parent if this window is modal and detached. The
+     * window manager does this only for visible windows.
+     */
+    __updateParentBlocker() {
+      const parent = this.getLayoutParent();
+      if (!this.__detached || !this.isModal() || !parent) {
+        this.__parentBlocker?.forceUnblock();
+        this._disposeObjects("__parentBlocker");
+        return;
+      }
+      if (this.__parentBlocker) {
+        return;
+      }
+      const { color, opacity } = parent.getBlocker();
+      const blocker = (this.__parentBlocker = new qx.ui.core.Blocker(parent).set({ color, opacity }));
+      // Just below the z-index at which the window manager starts
+      blocker.blockContent(1e5 - 1);
+      const element = blocker.getBlockerElement();
+      // Otherwise the tab key would reach the content
+      element.activate();
+      element.addListener("pointerdown", () => this.__nativeWindow.toFront());
+    },
+
+    /**
+     * Passes key events of the native window on to the listeners of this window
+     *
+     * @param e {qx.event.type.KeySequence|qx.event.type.KeyInput} the event
+     */
+    __onNativeKeyEvent(e) {
+      if (!this.__detached) {
+        return;
+      }
+      const clone = e.clone();
+      clone.setBubbles(false);
+      if (this.dispatchEvent(clone) === false) {
+        e.preventDefault();
+      }
+    },
+
     /**
      * Listener for the button which opens the content in a native window
      *
@@ -303,6 +356,9 @@ qx.Class.define("qx.ui.window.DetachableWindow", {
         this.bind("icon", native, "icon");
         this.bind("enabled", native, "enabled");
         native.addListener("close", this.__onNativeClose, this);
+        for (const type of ["keydown", "keypress", "keyinput", "keyup"]) {
+          native.addListener(type, this.__onNativeKeyEvent, this);
+        }
         this.__nativeContainer = new qx.ui.container.Composite(new qx.ui.layout.VBox());
         native.add(this.__nativeContainer, { edge: 0 });
       }
@@ -362,6 +418,7 @@ qx.Class.define("qx.ui.window.DetachableWindow", {
         return;
       }
       this.__detached = false;
+      this.__updateParentBlocker();
       this._add(this.getChildControl("pane"), { flex: 1 });
       const statusbar = this.getChildControl("statusbar", true);
       if (statusbar) {
@@ -380,6 +437,7 @@ qx.Class.define("qx.ui.window.DetachableWindow", {
       this.__showOnAttach = false;
       native.destroy();
     }
+    this._disposeObjects("__parentBlocker");
     this.__nativeWindow = this.__nativeContainer = null;
   }
 });

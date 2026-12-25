@@ -404,6 +404,24 @@ const tests = {
     await page.keyboard.press("Control+End");
     await page.keyboard.type(" three");
 
+    // a modal window blocks the main window, and listeners for keys work
+    await app.eval(`app => {
+      const letter = app.getQxObject("letter");
+      letter.setModal(true);
+      letter.addListener("keypress", e => e.getKeyIdentifier() === "Escape" && letter.attach());
+    }`);
+    popup = await clickDetach();
+    await app.click(page, "notesText");
+    await page.keyboard.type("blocked");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("blocked");
+    await app.click(popup, "letter/text");
+    await Promise.all([popup.waitForEvent("close"), popup.keyboard.press("Escape").catch(() => {})]);
+    await app.until(visible);
+    await app.eval("app => { app.getQxObject('letter').setModal(false); }");
+    await app.click(page, "notesText");
+    assert.ok(!(await app.eval("app => app.getQxObject('notesText').getValue() + app.getQxObject('letter/text').getValue()")).includes("blocked"));
+
     // closing by the application, which "beforeClose" prevents until it is saved
     popup = await clickDetach();
     await app.click(popup, "letter/close");
