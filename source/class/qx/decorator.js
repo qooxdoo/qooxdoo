@@ -56,7 +56,8 @@
  * </pre>
  *
  * The compiler recognises such a class only if the decorator is written with its full name, as
- * `@qx.decorator.Class({ name: "...", ... })`.
+ * `@qx.decorator.Class({ name: "...", ... })`. Instead of the full `name`, you can give the `namespace`:
+ * `@qx.decorator.Class({ namespace: "myapp" }) class FolderPanel` defines `myapp.FolderPanel`.
  *
  * Things to know:
  *
@@ -77,6 +78,8 @@ qx.Class.define("qx.decorator", {
      *
      * @param config {Map} the class definition, with the entries
      *  - `name` {String}: full name of the class, which has to match the path of the file
+     *  - `namespace` {String}: instead of `name`, the namespace to which the name of the ES6 class is added.
+     *    The compiler replaces it with `name`, so it has to be written in the decorator itself
      *  - `type` {String?}: `"abstract"`, `"singleton"` or `"static"`
      *  - `include` {Mixin|Mixin[]?}
      *  - `implement` {Interface|Interface[]?}
@@ -86,6 +89,11 @@ qx.Class.define("qx.decorator", {
      */
     Class(config) {
       const ALLOWED = ["name", "type", "include", "implement", "events", "environment"];
+      if (config && config.namespace !== undefined) {
+        throw new Error(
+          "@qx.decorator.Class: write `namespace` directly in the decorator, the compiler can not find it in a variable"
+        );
+      }
       if (!config || typeof config.name != "string") {
         throw new Error("@qx.decorator.Class: the name of the class is missing");
       }

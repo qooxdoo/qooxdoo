@@ -1543,15 +1543,22 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
             return;
           }
 
-          let nameProp = (call.arguments[0]?.properties || []).find(prop => prop.key && getKeyName(prop.key) == "name");
+          let { property, className } = qx.tool.utils.BabelHelpers.getNativeClassName(node, call.arguments[0]);
 
           // Like with `qx.Class.define`, classes inside of functions can have computed names
-          let className = nameProp?.value?.type == "StringLiteral" ? nameProp.value.value : null;
-
-          if (!className && path.parent.type == "Program") {
+          if (!property || (!className && path.parent.type == "Program")) {
             t.addMarker("compiler.missingNativeClassName", node.loc);
             t.__fatalCompileError = true;
             return;
+          }
+
+          // Minifying changes the name of the ES6 class, so the full name has to be in the code
+          if (getKeyName(property.key) == "namespace") {
+            property.key = types.identifier("name");
+            property.shorthand = false;
+            property.value = className
+              ? types.stringLiteral(className)
+              : types.binaryExpression("+", property.value, types.stringLiteral("." + node.id.name));
           }
 
           t.__pushMeta(className);

@@ -89,14 +89,15 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
     /**
      * Compiles a fixture class.
      * @param {String} className the fixture class name (also its filename stem)
+     * @param {String?} fullName the full name of the class, if it differs from `className`
      * @returns {{classFile: qx.tool.compiler.ClassFile, dbClassInfo: Object, markerIds: String[]}}
      */
-    __compileFixture(className) {
+    __compileFixture(className, fullName = className) {
       const fs = require("fs");
       const path = require("path");
       let filename = path.join("unittest", "compiler", className + ".js");
       let src = fs.readFileSync(filename, "utf8");
-      let classFile = new qx.tool.compiler.ClassFile(this.__createMetaDb(), this.__createConfig(), className, "");
+      let classFile = new qx.tool.compiler.ClassFile(this.__createMetaDb(), this.__createConfig(), fullName, "");
       let result = classFile.compile(src, filename);
       let dbClassInfo = (result && result.dbClassInfo) || {};
       let markerIds = (dbClassInfo.markers || []).map(marker => marker.msgId);
@@ -243,6 +244,30 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
       let { dbClassInfo, markerIds } = this.__compileFixture("decoratedClassNoName");
       this.__assertMarker(markerIds, "compiler.missingNativeClassName");
       this.assertTrue(dbClassInfo.fatalCompileError);
+    },
+
+    "test ES6 class with a namespace"() {
+      let { classFile, dbClassInfo, markerIds } = this.__compileFixture(
+        "decoratedClassNamespace",
+        "deco.names.DecoratedClassNamespace"
+      );
+      this.assertJsonEquals([], markerIds);
+      this.assertTrue(!dbClassInfo.fatalCompileError);
+      this.assertEquals("deco.names.DecoratedClassNamespace", classFile.getOuterClassMeta().className);
+      this.__assertNoUnresolved("decoratedClassNamespace");
+    },
+
+    "test ES6 class with both a name and a namespace"() {
+      let { dbClassInfo, markerIds } = this.__compileFixture("decoratedClassNameAndNamespace");
+      this.__assertMarker(markerIds, "compiler.missingNativeClassName");
+      this.assertTrue(dbClassInfo.fatalCompileError);
+    },
+
+    async "test ES6 class with a namespace (meta data)"() {
+      const path = require("path");
+      let dir = path.join("unittest", "compiler");
+      let metaData = await new qx.tool.compiler.meta.StdClassParser().parse(".", dir, path.join(dir, "decoratedClassNamespace.js"));
+      this.assertEquals("deco.names.DecoratedClassNamespace", metaData.className);
     },
 
     async "test ES6 class with decorators (meta data)"() {

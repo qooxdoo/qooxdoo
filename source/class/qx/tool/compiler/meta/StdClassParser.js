@@ -254,13 +254,13 @@ qx.Class.define("qx.tool.compiler.meta.StdClassParser", {
       };
 
       let configPath = getDecoratorArgs(path, "qx.decorator.Class")?.[0];
-      let nameNode = configPath?.node?.properties?.find(property => property.key?.name == "name")?.value;
-      if (nameNode?.type != "StringLiteral") {
+      let { className } = Helpers.getNativeClassName(node, configPath?.node);
+      if (!className) {
         return false;
       }
 
       metaData.type = "class";
-      metaData.className = nameNode.value;
+      metaData.className = className;
       this.__checkClassName(metaData.className);
       metaData.location = getLocation(node);
       metaData.jsdoc = getJsDoc(node);

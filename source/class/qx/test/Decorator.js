@@ -377,4 +377,16 @@ class Decorator extends qx.dev.unit.TestCase {
     }
     this.assertIdentical(WithBlock, found);
   }
+
+  testNamespace() {
+    const name = this._name("WithNamespace");
+    const namespace = name.substring(0, name.lastIndexOf("."));
+    @qx.decorator.Class({ namespace })
+    class WithNamespace extends qx.core.Object {}
+    this.assertEquals(name, new WithNamespace().classname);
+    this.assertIdentical(WithNamespace, qx.Class.getByName(name));
+
+    const config = { namespace };
+    this.assertException(() => qx.decorator.Class(config), Error, /write `namespace` directly/);
+  }
 }

@@ -55,13 +55,24 @@ properties, events, bindings, mixins, interfaces and object IDs work as in class
 
 | Decorator | Used on | Replaces in `qx.Class.define` |
 | --- | --- | --- |
-| `@qx.decorator.Class({ name, type, include, implement, events, environment })` | class | the name and the keys of the same names |
+| `@qx.decorator.Class({ name or namespace, type, include, implement, events, environment })` | class | the name and the keys of the same names |
 | `@qx.decorator.Property({ ... })` | `accessor` | an entry in `properties` |
 | `@qx.decorator.Object(id)` | method | an entry in `objects`; the ID is the name of the method by default |
 | `@qx.decorator.Anno(...)` | class, accessor, method | the `@` keys, see [Annotations](annotations.md) |
 
 The compiler recognizes the decorators only by their full names. `name` has to be a string which
 matches the path of the file, like the first argument of `qx.Class.define`.
+
+Instead of `name`, you can give the `namespace`. The name of the ES6 class is added to it, so this
+defines `myapp.FolderPanel` too:
+
+```javascript
+@qx.decorator.Class({ namespace: "myapp" })
+class FolderPanel extends qx.ui.container.Composite {}
+```
+
+Write `namespace` directly in the decorator, not in a variable that is passed to it, because the
+compiler replaces it with the full name.
 
 `@qx.decorator.Class` is the topmost decorator of the class; annotations of the class are written
 below it.
