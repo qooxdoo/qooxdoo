@@ -184,7 +184,7 @@ qx.Class.define("nativewindow.Application", {
      * @return {qx.ui.form.Button} the button which opens the window
      */
     __createDetachableWindow() {
-      const win = new qx.ui.window.DetachableWindow("Letter", "icon/16/apps/utilities-text-editor.png").set({
+      const win = new nativewindow.DetachableWindow("Letter", "icon/16/apps/utilities-text-editor.png").set({
         width: 380,
         height: 260,
         showStatusbar: true,

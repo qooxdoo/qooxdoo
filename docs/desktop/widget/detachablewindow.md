@@ -1,6 +1,6 @@
 # Detachable Window
 
-A `qx.ui.window.DetachableWindow` is a [Window](window.md) with an additional
+The mixin `qx.ui.window.MDetachable` gives a [Window](window.md) an additional
 button in the caption bar, which opens the content in a
 [Native Window](nativewindow.md). The window itself is hidden meanwhile.
 
@@ -9,7 +9,12 @@ button in the caption bar, which opens the content in a
 ## Example
 
 ```javascript
-const win = new qx.ui.window.DetachableWindow("Notes").set({ width: 400, height: 300 });
+qx.Class.define("myapp.NotesWindow", {
+  extend: qx.ui.window.Window,
+  include: qx.ui.window.MDetachable
+});
+
+const win = new myapp.NotesWindow("Notes").set({ width: 400, height: 300 });
 win.setLayout(new qx.ui.layout.Grow());
 win.add(new qx.ui.form.TextArea());
 win.open();
@@ -34,6 +39,15 @@ The application in `demo/nativewindow` contains such a window.
   `beforeDetach`, `detach` and `attach`.
 - `showDetach` hides the button, and `allowDetach` disables it, like
   `showMaximize` and `allowMaximize`.
+
+## Where to include it
+
+Include the mixin in a subclass of `qx.ui.window.Window`. It changes methods such as
+`open()` and `close()`. The class can override them again, and call the version of
+the mixin with `super`.
+
+Including it in `qx.ui.window.Window` itself does not work, because the methods of a
+class take precedence over those of its mixins.
 
 ## Limits
 

@@ -14,18 +14,18 @@
  * Tests what works without opening a native window, which needs a user action.
  * `demo/nativewindow/test` contains the tests with real windows.
  */
-qx.Class.define("qx.test.ui.window.DetachableWindow", {
+qx.Class.define("qx.test.ui.window.MDetachable", {
   extend: qx.test.ui.LayoutTestCase,
 
   include: [qx.dev.unit.MMock],
 
   members: {
-    /** @type {qx.ui.window.DetachableWindow} */
+    /** @type {qx.ui.window.Window} */
     __window: null,
 
     setUp() {
       super.setUp();
-      this.__window = new qx.ui.window.DetachableWindow("Caption").set({ width: 300, height: 200 });
+      this.__window = new (this.__defineWindow())("Caption").set({ width: 300, height: 200 });
       this.__window.open();
       this.flush();
     },
@@ -68,6 +68,33 @@ qx.Class.define("qx.test.ui.window.DetachableWindow", {
       this.assertEquals("normal", this.__window.getMode());
       this.__window.close();
       this.assertFalse(this.__window.isVisible());
+    },
+
+    testClassCanOverrideTheMixin() {
+      const calls = [];
+      const clazz = qx.Class.define(null, {
+        extend: qx.ui.window.Window,
+        include: [qx.ui.window.MDetachable],
+        members: {
+          close() {
+            calls.push("close");
+            super.close();
+          }
+        }
+      });
+      // and so can a class which only inherits from it
+      const win = new (qx.Class.define(null, { extend: clazz }))("Caption");
+      win.open();
+      win.close();
+      this.assertArrayEquals(["close"], calls);
+      this.assertFalse(win.isVisible());
+      this.assertFunction(win.detach);
+      win.destroy();
+    },
+
+    /** @return {Class} a window with the mixin */
+    __defineWindow() {
+      return qx.Class.define(null, { extend: qx.ui.window.Window, include: [qx.ui.window.MDetachable] });
     },
 
     /** Checks that the content is still in the window. */

@@ -11,19 +11,30 @@
 ************************************************************************ */
 
 /**
- * A window whose content can move to a native browser window and back.
+ * Lets the content of a window move to a native browser window and back. It is
+ * meant for subclasses of {@link qx.ui.window.Window}.
  *
- * The caption bar has an additional button which opens the content in a
+ * The caption bar gets an additional button which opens the content in a
  * {@link qx.ui.window.NativeWindow}. This window is hidden meanwhile. When the
  * user closes the native window, the content returns to this window, so nothing
  * is lost, and `beforeClose` can still prevent closing.
  *
  * ```javascript
- * const win = new qx.ui.window.DetachableWindow("Notes").set({ width: 400, height: 300 });
+ * qx.Class.define("myapp.NotesWindow", {
+ *   extend: qx.ui.window.Window,
+ *   include: qx.ui.window.MDetachable
+ * });
+ *
+ * const win = new myapp.NotesWindow("Notes").set({ width: 400, height: 300 });
  * win.setLayout(new qx.ui.layout.Grow());
  * win.add(new qx.ui.form.TextArea());
  * win.open();
  * ```
+ *
+ * The mixin changes methods of the window, such as `open` and `close`. A class
+ * which includes it can override them again, and call the mixin's version with
+ * `super`. Including it in {@link qx.ui.window.Window} itself does not work,
+ * because the methods of a class take precedence over those of its mixins.
  *
  * The content consists of the pane, with its layout and its children, and the
  * status bar. The API of this window works in both states: children can be added
@@ -40,9 +51,7 @@
  *
  * @childControl detach-button {qx.ui.form.Button} button to open the content in a native window
  */
-qx.Class.define("qx.ui.window.DetachableWindow", {
-  extend: qx.ui.window.Window,
-
+qx.Mixin.define("qx.ui.window.MDetachable", {
   events: {
     /**
      * Fired before the content moves to a native window. This can be prevented
