@@ -363,6 +363,13 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
               }
             ],
 
+            // Has to run before preset-env, which may compile class fields
+            [
+              {
+                plugins: [[require.resolve("@babel/plugin-proposal-decorators"), { version: "2023-11" }]]
+              }
+            ],
+
             [require.resolve("@babel/preset-env"), options],
             [require.resolve("@babel/preset-typescript")]
           ],
@@ -710,6 +717,10 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
           t.__classMeta._topLevel &&
           t.__classMeta._topLevel.keyName == "members" &&
           path.parentPath.parentPath.parentPath == t.__classMeta._topLevel.path;
+        // The key of a method may also be a string, computed or a private name
+        if (idNode && idNode.type != "Identifier") {
+          idNode = null;
+        }
         if (idNode) {
           t.addDeclaration(idNode.name);
         }
@@ -746,7 +757,7 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
         });
         checkNodeJsDocDirectives(node);
 
-        if (node.key?.name === "_createQxObjectImpl" && t.__classMeta.type !== "interface") {
+        if (node.key?.name === "_createQxObjectImpl" && node.type !== "ClassMethod" && t.__classMeta.type !== "interface") {
           if (t.__classMeta.type === "mixin") {
             if (t.__classMeta.className === "qx.core.MObjectId") {
               return;
@@ -830,7 +841,12 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
         }
 
         if (sectionName === "members" || sectionName === "statics") {
-          if (node.type == "ObjectMethod" || node.value.type === "FunctionExpression" || node.value.type === "MemberExpression") {
+          if (
+            node.type == "ObjectMethod" ||
+            node.type == "ClassMethod" ||
+            node.value?.type === "FunctionExpression" ||
+            node.value?.type === "MemberExpression"
+          ) {
             meta.type = "function";
           } else {
             meta.type = "variable";
@@ -1100,6 +1116,16 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
             defer: "function", // Function
             destruct: "function", // Function
             objects: "object" // Map
+          },
+
+          // The argument of `@qx.decorator.Class`
+          native: {
+            name: "string", // String
+            type: "string", // String
+            implement: "object", // Interface[]
+            include: "object", // Mixin[]
+            environment: "object", // Map
+            events: "object" // Map
           }
         },
 
@@ -1193,7 +1219,11 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
         var keyName = getKeyName(prop.key);
         let allowedKeys = ALLOWED_KEYS[t.__classMeta.type];
         if (t.__classMeta.type === "class") {
-          allowedKeys = allowedKeys[t.__classMeta.isStatic ? "static" : "normal"];
+          if (t.__classMeta.isNative) {
+            allowedKeys = allowedKeys.native;
+          } else {
+            allowedKeys = allowedKeys[t.__classMeta.isStatic ? "static" : "normal"];
+          }
         }
         if (allowedKeys[keyName] === undefined) {
           t.addMarker("compiler.invalidClassDefinitionEntry", prop.loc, t.__classMeta.type, keyName);
@@ -1226,6 +1256,89 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
         }
         path.skip();
         t.__classMeta.functionName = null;
+      }
+
+      /**
+       * Records the meta data of a property and the classes needed to check its value
+       *
+       * @param propName {String} name of the property
+       * @param node {Object} AST node which declares the property
+       * @param definitionNode {Object} AST node of the property definition
+       */
+      function makePropertyMeta(propName, node, definitionNode) {
+        var meta = makeMeta("properties", propName, node);
+        var data = collectJson(definitionNode, true);
+        meta.name = propName;
+        meta.propertyType = "new";
+        ["refine", "themeable", "event", "inheritable", "apply", "async", "group", "nullable", "init", "transform"].forEach(
+          name => (meta[name] = data[name])
+        );
+        if (data.nullable !== undefined) {
+          meta.allowNull = data.nullable;
+        }
+        if (data.check !== undefined) {
+          let checks;
+          if (qx.lang.Type.isArray(data.check)) {
+            checks = meta.possibleValues = data.check;
+          } else {
+            meta.check = data.check;
+            checks = [data.check];
+          }
+          checks.forEach(check => {
+            if (!qx.tool.compiler.ClassFile.SYSTEM_CHECKS[check]) {
+              let symbolData = typeof check === "string" ? t.__metaDb.getSymbolType(check) : null;
+              if (symbolData?.symbolType == "class") {
+                t._requireClass(check, {
+                  load: false,
+                  usage: "dynamic",
+                  location: node.loc
+                });
+              }
+            }
+          });
+        }
+        if (data.init !== undefined) {
+          meta.defaultValue = data.init;
+        }
+      }
+
+      /**
+       * If a property is private, injects the names of its get/set/reset methods into the property definition
+       * so that when those names are mangled, the property system injects methods with the correct names into the class
+       *
+       * @param {String} propName the name of the property
+       * @param {Object} definitionNode AST node of the property definition
+       * @return {Object} AST node of the definition to use
+       */
+      function injectMangledMethods(propName, definitionNode) {
+        if (!propName.startsWith("__")) {
+          return definitionNode;
+        }
+
+        //If the properties are defined in quickhand notation i.e. a string instead of a POJO,
+        //we have to wrap them in a POJO
+        if (definitionNode.type === "StringLiteral") {
+          definitionNode = babylon.parseExpression(`{ check: "${definitionNode.value}" }`);
+        }
+
+        // eg a definition in a constant, which can't be extended here
+        if (definitionNode.type !== "ObjectExpression") {
+          return definitionNode;
+        }
+
+        //Create an entry called $$mangledMethods in the definition
+        let methodsPropertyNode = babylon.parseExpression(`{ $$mangledMethods: {} }`).properties[0];
+        definitionNode.properties.push(methodsPropertyNode);
+
+        let injectedMethods = qx.core.property.Property.getInjectedMethods(propName);
+
+        //Inject all the method names into the $$mangledMethods map
+        for (let [methodId, methodName] of Object.entries(injectedMethods)) {
+          methodName = t.encodePrivate(methodName, true);
+          let node = babylon.parseExpression(`{ ${methodId}: "${methodName}" }`).properties[0];
+          methodsPropertyNode.value.properties.push(node);
+        }
+        return definitionNode;
       }
 
       var CLASS_DEF_VISITOR = {
@@ -1318,64 +1431,9 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
                   t.addMarker("class.unsupportedPropertiesEntry", pdNode.loc || null);
                   return;
                 }
-                var propName = getKeyName(pdNode.key);
-                var meta = makeMeta("properties", propName, pdNode);
-                var data = collectJson(pdNode.value, true);
-                meta.name = propName;
-                meta.propertyType = "new";
-                ["refine", "themeable", "event", "inheritable", "apply", "async", "group", "nullable", "init", "transform"].forEach(
-                  name => (meta[name] = data[name])
-                );
-                if (data.nullable !== undefined) {
-                  meta.allowNull = data.nullable;
-                }
-                if (data.check !== undefined) {
-                  let checks;
-                  if (qx.lang.Type.isArray(data.check)) {
-                    checks = meta.possibleValues = data.check;
-                  } else {
-                    meta.check = data.check;
-                    checks = [data.check];
-                  }
-                  checks.forEach(check => {
-                    if (!qx.tool.compiler.ClassFile.SYSTEM_CHECKS[check]) {
-                      let symbolData = typeof check === "string" ? t.__metaDb.getSymbolType(check) : null;
-                      if (symbolData?.symbolType == "class") {
-                        t._requireClass(check, {
-                          load: false,
-                          usage: "dynamic",
-                          location: path.node.loc
-                        });
-                      }
-                    }
-                  });
-                }
-                if (data.init !== undefined) {
-                  meta.defaultValue = data.init;
-                }
-
-                //If the property is private, we need to inject the names of the get/set/reset methods into the property definition
-                //so that when those names are mangled, the property system injects methods with the correct names into the class
-                if (propName.startsWith("__")) {
-                  //If the properties are defined in quickhand notation i.e. a string instead of a POJO,
-                  //we have to wrap them in a POJO
-                  if (pdNode.value.type === "StringLiteral") {
-                    pdNode.value = babylon.parseExpression(`{ check: "${pdNode.value.value}" }`);
-                  }
-
-                  //Create an entry called $$mangledMethods in the definition
-                  let methodsPropertyNode = babylon.parseExpression(`{ $$mangledMethods: {} }`).properties[0];
-                  pdNode.value.properties.push(methodsPropertyNode);
-
-                  let injectedMethods = qx.core.property.Property.getInjectedMethods(propName);
-
-                  //Inject all the method names into the $$mangledMethods map
-                  for (let [methodId, methodName] of Object.entries(injectedMethods)) {
-                    methodName = t.encodePrivate(methodName, true);
-                    let node = babylon.parseExpression(`{ ${methodId}: "${methodName}" }`).properties[0];
-                    methodsPropertyNode.value.properties.push(node);
-                  }
-                }
+                let propName = getKeyName(pdNode.key);
+                makePropertyMeta(propName, pdNode, pdNode.value);
+                pdNode.value = injectMangledMethods(propName, pdNode.value);
               });
             }
             path.traverse(VISITOR);
@@ -1447,7 +1505,173 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
         "qx.Bootstrap.define": "class"
       };
 
+      /**
+       * Returns the call in a decorator with the given name, eg `qx.decorator.Class({ ... })`
+       *
+       * @param node {Object} AST node of a class or class element
+       * @param name {String} full name of the decorator
+       * @return {Object?} AST node of the call
+       */
+      function findDecoratorCall(node, name) {
+        let decorator = (node.decorators || []).find(
+          decorator => decorator.expression.type == "CallExpression" && collapseMemberExpression(decorator.expression.callee) == name
+        );
+
+        return decorator ? decorator.expression : null;
+      }
+
+      /**
+       * Tests whether the path is an element of the ES6 class with `@qx.decorator.Class` which is
+       * currently being compiled
+       *
+       * @param path {NodePath} path of a class element
+       * @return {Boolean}
+       */
+      function isNativeClassElement(path) {
+        return Boolean(t.__classMeta?.isNative && t.__classMeta._nativeNode === path.parentPath.parent);
+      }
+
+      // ES6 classes. Those which have the decorator `@qx.decorator.Class` are Qooxdoo classes
+      const NATIVE_CLASS_VISITOR = {
+        enter(path) {
+          let node = path.node;
+          if (node.id) {
+            t.addDeclaration(node.id.name);
+          }
+          let call = findDecoratorCall(node, "qx.decorator.Class");
+          if (!call) {
+            return;
+          }
+
+          let { property, className } = qx.tool.utils.BabelHelpers.getNativeClassName(node, call.arguments[0]);
+
+          // Like with `qx.Class.define`, classes inside of functions can have computed names
+          if (!property || (!className && path.parent.type == "Program")) {
+            t.addMarker("compiler.missingNativeClassName", node.loc);
+            t.__fatalCompileError = true;
+            return;
+          }
+
+          // Minifying changes the name of the ES6 class, so the full name has to be in the code
+          if (getKeyName(property.key) == "namespace") {
+            property.key = types.identifier("name");
+            property.shorthand = false;
+            property.value = className
+              ? types.stringLiteral(className)
+              : types.binaryExpression("+", property.value, types.stringLiteral("." + node.id.name));
+          }
+
+          t.__pushMeta(className);
+          t.__classMeta.type = "class";
+          t.__classMeta.isNative = true;
+          t.__classMeta._nativeNode = node;
+          if (needsQxCoreEnvironment) {
+            t._requireClass("qx.core.Environment", {
+              location: needsQxCoreEnvironment,
+              defer: true
+            });
+          }
+          let meta = makeMeta("clazz", null, node);
+          if (!meta.jsdoc && node.decorators[0].leadingComments) {
+            meta.jsdoc = checkNodeJsDocDirectives(node.decorators[0]);
+          }
+          if (node.superClass) {
+            t.__classMeta.superClass = collapseMemberExpression(node.superClass);
+          }
+        },
+        exit(path) {
+          if (t.__classMeta?._nativeNode === path.node) {
+            t.__popMeta(t.__classMeta.className);
+          }
+        }
+      };
+
+      // Methods of ES6 classes. Note that AST Explorer calls this MethodDefinition, not ClassMethod
+      const NATIVE_METHOD_VISITOR = {
+        enter(path) {
+          let node = path.node;
+          if (isNativeClassElement(path)) {
+            let keyName = node.computed ? null : getKeyName(node.key);
+            if (node.kind == "constructor") {
+              t.__classMeta.functionName = "$$constructor";
+              makeMeta("construct", null, node);
+            } else if (keyName == "destruct" && !node.static) {
+              t.__classMeta.functionName = "$$destructor";
+              makeMeta("destruct", null, node);
+            } else if (keyName) {
+              let section = node.static ? "statics" : "members";
+              if (findDecoratorCall(node, "qx.decorator.Object")) {
+                section = "objects";
+              }
+              t.__classMeta.functionName = keyName;
+              makeMeta(section, keyName, node);
+            }
+          }
+          enterFunction(path, node, node.key);
+        },
+        exit(path) {
+          exitFunction(path);
+          if (isNativeClassElement(path)) {
+            t.__classMeta.functionName = null;
+          }
+        }
+      };
+
+      // Fields and accessors of ES6 classes; the values of instance fields are evaluated when an
+      // object is created, those of static fields when the class is loaded
+      const NATIVE_FIELD_VISITOR = {
+        enter(path) {
+          let node = path.node;
+          if (isNativeClassElement(path) && !node.computed) {
+            let keyName = getKeyName(node.key);
+            let call = findDecoratorCall(node, "qx.decorator.Property");
+            if (call) {
+              let definitionNode = call.arguments[0] || types.objectExpression([]);
+              makePropertyMeta(keyName, node, definitionNode);
+              call.arguments[0] = injectMangledMethods(keyName, definitionNode);
+            } else if (keyName) {
+              makeMeta(node.static ? "statics" : "members", keyName, node);
+            }
+          }
+          if (!node.static) {
+            t.pushScope(null, node);
+          }
+        },
+        exit(path) {
+          if (!path.node.static) {
+            t.popScope(path.node);
+          }
+        }
+      };
+
       var VISITOR = {
+        // Decorators are evaluated when the class is loaded, so symbols used in the decorator of a
+        // class element have to be looked up in the scope around the class element
+        Decorator: {
+          enter(path) {
+            let parentType = path.parent.type;
+            let isElement = path.parentPath.parent.type == "ClassBody" && parentType.startsWith("Class");
+            if (isElement && (parentType.endsWith("Method") || !path.parent.static)) {
+              path.setData("qxScope", t.__scope);
+              t.__scope = t.__scope.parent;
+            }
+
+            let callPath = path.get("expression");
+            if (t.__classMeta?._nativeNode === path.parent && callPath.node === findDecoratorCall(path.parent, "qx.decorator.Class")) {
+              t._requireClass("qx.decorator", { location: path.node.loc });
+              path.skip();
+              callPath.traverse(CLASS_DEF_VISITOR, { classDefPath: callPath });
+            }
+          },
+          exit(path) {
+            let scope = path.getData("qxScope");
+            if (scope) {
+              t.__scope = scope;
+              path.setData("qxScope", null);
+            }
+          }
+        },
+
         NewExpression: {
           enter(path) {
             var str = collapseMemberExpression(path.node.callee);
@@ -1570,8 +1794,10 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
             RestElement: 1,
             ArrayPattern: 1,
             SpreadElement: 1,
-            ClassDeclaration: 1,
             ClassMethod: 1,
+            ClassPrivateMethod: 1,
+            PrivateName: 1,
+            MetaProperty: 1,
             LabeledStatement: 1,
             BreakStatement: 1,
             ContinueStatement: 1
@@ -1608,7 +1834,12 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
             DoWhileStatement: 1,
             ForOfStatement: 1,
             TaggedTemplateExpression: 1,
+            ClassDeclaration: 1,
             ClassExpression: 1,
+            ClassProperty: 1,
+            ClassPrivateProperty: 1,
+            ClassAccessorProperty: 1,
+            Decorator: 1,
             OptionalCallExpression: 1,
             JSXExpressionContainer: 1,
             JSXSpreadAttribute: 1
@@ -1622,6 +1853,10 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
               continue;
             }
             if (CHECK_FOR_UNDEFINED[parentType]) {
+              return;
+            }
+            // Name of a class or of a class element
+            if (parentType.startsWith("Class") && (root.key == "id" || (root.key == "key" && !root.parentPath.node.computed))) {
               return;
             }
             if (!DO_NOT_WARN_TYPES[parentType]) {
@@ -1860,6 +2095,8 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
 
                 path.skip();
                 path.traverse(VISITOR);
+              } else if ((name == "this.base" || name == "this.base.apply" || name == "this.base.call") && t.__classMeta?.isNative) {
+                t.addMarker("compiler.baseInNativeClass", path.node.loc);
               } else if (name == "this.base" || (es6ClassDeclarations == 0 && (name == "super" || name.startsWith("super.")))) {
                 let expr;
 
@@ -1918,7 +2155,7 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
                 let callExpr = types.callExpression(expr, [path.node.arguments[0], exprUnshift]);
 
                 path.replaceWith(callExpr);
-              } else if (name == "this.self") {
+              } else if (name == "this.self" && t.__classMeta?.className) {
                 let expr = expandMemberExpression(t.__classMeta.className);
                 path.replaceWith(expr);
               } else if (
@@ -2002,8 +2239,8 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
             }
             let members = name.split(".");
 
-            // Ignore 'this' references
-            if (members[0] === "this") {
+            // Ignore 'this' references, and 'super' in ES6 classes
+            if (members[0] === "this" || members[0] === "super") {
               return;
             }
 
@@ -2163,19 +2400,13 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
           }
         },
 
-        ClassDeclaration(path) {
-          t.addDeclaration(path.node.id.name);
-        },
-
-        // Note that AST Explorer calls this MethodDefinition, not ClassMethod
-        ClassMethod: {
-          enter(path) {
-            enterFunction(path, path.node.value, path.node.key);
-          },
-          exit(path) {
-            exitFunction(path, path.node.value, path.node.key);
-          }
-        },
+        ClassDeclaration: NATIVE_CLASS_VISITOR,
+        ClassExpression: NATIVE_CLASS_VISITOR,
+        ClassMethod: NATIVE_METHOD_VISITOR,
+        ClassPrivateMethod: NATIVE_METHOD_VISITOR,
+        ClassProperty: NATIVE_FIELD_VISITOR,
+        ClassPrivateProperty: NATIVE_FIELD_VISITOR,
+        ClassAccessorProperty: NATIVE_FIELD_VISITOR,
 
         CatchClause: {
           enter(path) {
@@ -2350,7 +2581,7 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
       }
 
       // Global variable or a local variable?
-      if (name[0] === "this" || name[0] === "[]" || this.__globalSymbols[name[0]] || this.hasDeclaration(name[0])) {
+      if (name[0] === "this" || name[0] === "super" || name[0] === "[]" || this.__globalSymbols[name[0]] || this.hasDeclaration(name[0])) {
         return;
       }
 

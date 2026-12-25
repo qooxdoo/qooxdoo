@@ -15,6 +15,12 @@ The compiler has received an overhaul, which includes the following changes:
 - **Meta data** - Meta data, which is stored in `compiled/meta` by default is now always generated,
   whereas previously it was only generated if TypeScript was enabled in the `qx compile` command.
 
+## New features
+
+- Qooxdoo classes can be written as ES6 classes, with the decorators `@qx.decorator.Class`,
+  `@qx.decorator.Property`, `@qx.decorator.Object` and `@qx.decorator.Anno` for what the language
+  does not offer. See [ES6 classes](docs/core/es6_classes.md).
+
 ## Breaking changes
 
 - `qx.tool.compiler.cli.api.AbstractApi#require` (used by a library's `compile.js`) now

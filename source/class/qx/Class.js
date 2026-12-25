@@ -145,6 +145,87 @@ qx.Bootstrap.define("qx.Class", {
     },
 
     /**
+     * Turns an ES6 class into a qooxdoo class. This is what the decorator {@link qx.decorator#Class}
+     * calls; it does everything {@link #define} does, but takes the superclass, the constructor, the
+     * members and the statics from the ES6 class.
+     *
+     * The returned class is a thin subclass of `nativeClass`, because the initialisation of properties
+     * and the constructors of mixins have to run after the constructor of the ES6 class. The members
+     * are moved from the prototype of `nativeClass` to that of the returned class, so that they follow
+     * the same rules as the members of any other class, for example when a mixin has a method of the same
+     * name. A method called `destruct` becomes the destructor.
+     *
+     * @param name {String} name of the class
+     * @param nativeClass {Function} the ES6 class. It must not be used any more afterwards
+     * @param config {Map?} the entries `type`, `include`, `implement`, `properties`, `objects`, `events`,
+     *  `environment` and the annotations of a class definition as in {@link #define}. `members` and
+     *  `statics` may only contain annotations
+     * @return {Class} the class to use in place of `nativeClass`
+     */
+    adopt(name, nativeClass, config) {
+      try {
+        return this.__adoptImpl(name, nativeClass, config || {});
+      } catch (ex) {
+        qx.Class.$$brokenClassDefinitions = true;
+        throw ex;
+      }
+    },
+
+    /**
+     * Implementation behind `adopt`
+     *
+     * @param name {String} name of the class
+     * @param nativeClass {Function} the ES6 class
+     * @param config {Map} see {@link #adopt}
+     * @return {Class} the adopted class
+     */
+    __adoptImpl(name, nativeClass, config) {
+      let staticAnnotations = config.statics;
+      let classConfig = Object.assign({}, config);
+      delete classConfig.statics;
+      let superclass = Object.getPrototypeOf(nativeClass);
+      let isStatic = classConfig.type === "static";
+
+      if (superclass !== Function.prototype) {
+        if (superclass.$$type === "Class" && !Object.prototype.hasOwnProperty.call(superclass, "$$type")) {
+          throw new Error(
+            `${name}: the superclass "${superclass.name}" is an ES6 class which has not been defined as a qooxdoo class. ` +
+              "Add the decorator @qx.decorator.Class to it."
+          );
+        }
+        classConfig.extend = superclass;
+      } else if (!isStatic) {
+        classConfig.extend = Object;
+      }
+
+      let members = {};
+      let proto = nativeClass.prototype;
+      Object.getOwnPropertyNames(proto).forEach(key => {
+        let descriptor = Object.getOwnPropertyDescriptor(proto, key);
+        // Getters and setters stay where they are and are inherited
+        if (key !== "constructor" && "value" in descriptor) {
+          members[key] = descriptor.value;
+          delete proto[key];
+        }
+      });
+      if (members.destruct) {
+        classConfig.destruct = members.destruct;
+        delete members.destruct;
+      }
+      Object.assign(members, classConfig.members);
+      delete classConfig.members;
+      if (Object.keys(members).length) {
+        classConfig.members = members;
+      }
+
+      let clazz = this.__defineImpl(name, classConfig, nativeClass);
+      for (let key in staticAnnotations || {}) {
+        qx.Class._attachAnno(clazz, "statics", key.substring(1), staticAnnotations[key]);
+      }
+      return clazz;
+    },
+
+    /**
      * Implementation behind `define` - this exists just for the simplicity of wrapping an exception
      * handler around the code
      *
@@ -252,10 +333,13 @@ qx.Bootstrap.define("qx.Class", {
      *       </tr>
      *     </table>
      *
+     * @param nativeClass {Function?}
+     *   An ES6 class which provides the constructor and the statics, see {@link #adopt}
+     *
      * @return {Class}
      *   The defined class
      */
-    __defineImpl(className, config) {
+    __defineImpl(className, config, nativeClass) {
       let clazz;
       let proxy;
       let handler;
@@ -297,6 +381,11 @@ qx.Bootstrap.define("qx.Class", {
 
         implicitType = true;
         config.type = "static";
+      } else if (config.extend.$$native && !nativeClass) {
+        throw new Error(
+          `${className}: "${config.extend.classname}" is an ES6 class and cannot be extended with qx.Class.define. ` +
+            "Write the subclass as an ES6 class too, with the decorator @qx.decorator.Class."
+        );
       } else if (config.extendNativeClass) {
         // They're extending a native `class`. We need ability to call
         // its constructor. That is supposed to work only via the
@@ -363,7 +452,7 @@ qx.Bootstrap.define("qx.Class", {
       }
 
       // Create the new class
-      clazz = qx.Class._extend(className, config);
+      clazz = nativeClass ? qx.Class.__extendNative(className, config, nativeClass) : qx.Class._extend(className, config);
 
       // Initialise class and constructor/destructor annotations
       ["@", "@construct", "@destruct"].forEach(id => {
@@ -567,6 +656,54 @@ qx.Bootstrap.define("qx.Class", {
       return clazz;
     },
 
+    /**
+     * Completes the construction of an object after the constructor of `clazz` has run: calls the
+     * constructors of the mixins and, if `clazz` is the class of the object, initialises the properties
+     *
+     * @param instance {Object} the new object
+     * @param clazz {Class} the class whose constructor has just run
+     * @param args {Array} arguments of the constructor
+     */
+    __finishConstruct(instance, clazz, args) {
+      // Call any mixins' constructors and those mixins'
+      // dependency mixins' constructors
+      if (clazz.constructor.$$flatIncludes) {
+        clazz.constructor.$$flatIncludes.forEach(mixin => {
+          if (mixin.$$constructor) {
+            mixin.$$constructor.apply(instance, args);
+          }
+        });
+      }
+
+      let initDuringConstruct = qx.core.Environment.get("qx.core.property.Property.applyDuringConstruct");
+      let excludeAutoApply = qx.core.Environment.get("qx.core.property.Property.excludeAutoApply") || [];
+
+      //Init properties
+      //Call apply function for properties of this class which have an init value and which haven't been initialized yet.
+      //This must be done once per instantiation, after the constructor of the concrete class has finished.
+      if (instance.constructor === clazz) {
+        for (let property of Object.values(clazz.prototype.$$allProperties)) {
+          if (!(property instanceof qx.core.property.Property)) {
+            continue;
+          }
+          let def = property.getDefinition();
+          let modernFeatures = def && (def.autoApply || def.initFunction);
+          let excluded = property.getClass().classname
+            ? excludeAutoApply.find(match => property.getClass().classname.match(match))
+            : !modernFeatures;
+          if (
+            !property.isPseudoProperty() &&
+            def.autoApply !== false &&
+            property.hasInitValue() &&
+            !property.getPropertyState(instance).initMethodCalled &&
+            ((initDuringConstruct === true && !excluded) || modernFeatures)
+          ) {
+            property.init(instance);
+          }
+        }
+      }
+    },
+
     _extend(classname, config) {
       let type = config.type || "class";
       let superclass = config.extend || Object;
@@ -621,42 +758,7 @@ qx.Bootstrap.define("qx.Class", {
             ret = superclass.apply(this, args);
           }
 
-          // Call any mixins' constructors and those mixins'
-          // dependency mixins' constructors
-          if (subclass.constructor.$$flatIncludes) {
-            subclass.constructor.$$flatIncludes.forEach(mixin => {
-              if (mixin.$$constructor) {
-                mixin.$$constructor.apply(this, args);
-              }
-            });
-          }
-
-          let initDuringConstruct = qx.core.Environment.get("qx.core.property.Property.applyDuringConstruct");
-          let excludeAutoApply = qx.core.Environment.get("qx.core.property.Property.excludeAutoApply") || [];
-
-
-          //Init properties
-          //Call apply function for properties of this class which have an init value and which haven't been initialized yet.
-          //This must be done once per instantiation, after the constructor of the concrete class has finished.
-          if (this.constructor === subclass) {
-            for (let property of Object.values(subclass.prototype.$$allProperties)) {
-              if (!(property instanceof qx.core.property.Property)) {
-                continue;
-              }
-              let def = property.getDefinition();
-              let modernFeatures = def && (def.autoApply || def.initFunction);
-              let excluded = property.getClass().classname ? excludeAutoApply.find(match => property.getClass().classname.match(match)) : !modernFeatures;
-              if (
-                !property.isPseudoProperty() &&
-                def.autoApply !== false &&
-                property.hasInitValue() &&
-                !property.getPropertyState(this).initMethodCalled &&
-                ((initDuringConstruct === true && !excluded) || modernFeatures)
-              ) {
-                property.init(this);
-              }
-            }
-          }
+          qx.Class.__finishConstruct(this, subclass, args);
 
           if (config.delegate) {
             return new Proxy(this, {
@@ -691,18 +793,6 @@ qx.Bootstrap.define("qx.Class", {
           throw new Error(`${classname}: can not instantiate a static class`);
         };
       }
-
-      // Allow easily identifying this class
-      qx.Bootstrap.setDisplayName(subclass, classname);
-
-      // This is a class
-      subclass.$$type = "Class";
-
-      // Save its class type, even when none was specified: with static
-      // inheritance an unset type would be read through the prototype chain
-      // from the superclass, and every concrete subclass of an abstract class
-      // would count as abstract itself.
-      subclass.$$classtype = config.type || null;
 
       // Ensure there's something unique to compare constructors to.
       if (!config.construct) {
@@ -741,6 +831,117 @@ qx.Bootstrap.define("qx.Class", {
         }
       }
 
+      qx.Class.__initClass(subclass, classname, superclass, config);
+
+      return subclass;
+    },
+
+    /**
+     * Creates the class for {@link #adopt}
+     *
+     * @param classname {String} name of the class
+     * @param config {Map} the class definition
+     * @param nativeClass {Function} the ES6 class
+     * @return {Function} a subclass of `nativeClass`
+     */
+    __extendNative(classname, config, nativeClass) {
+      let superclass = config.extend || Object;
+
+      let clazz = function (...args) {
+        // `this` is only used to find out which class is being instantiated; the object itself
+        // has to be created by the native constructors.
+        let target = this.constructor;
+
+        if (config.type === "static") {
+          throw new Error(`${classname}: can not instantiate a static class`);
+        }
+        if (config.type === "abstract" && target === clazz) {
+          throw new Error(`The class '${classname}' is abstract! It is not possible to instantiate it.`);
+        }
+        if (config.type === "singleton" && !target.$$allowconstruct) {
+          throw new Error(
+            `The class '${classname}' is a singleton! It is not possible to instantiate it directly. Use the static getInstance() method instead.`
+          );
+        }
+
+        let instance = Reflect.construct(nativeClass, args, target);
+        if (qx.core.Environment.get("qx.debug")) {
+          if (target === clazz && !clazz.$$fieldsChecked) {
+            clazz.$$fieldsChecked = true;
+            Object.keys(instance).forEach(key => {
+              if (Object.prototype.hasOwnProperty.call(instance.$$allProperties, key)) {
+                console.warn(`${classname}: the field "${key}" hides the property of the same name`);
+              }
+            });
+          }
+        }
+        qx.Class.__finishConstruct(instance, clazz, args);
+        return instance;
+      };
+
+      // Inherits the statics of the ES6 class
+      Object.setPrototypeOf(clazz, nativeClass);
+
+      // As ES6 classes inherit statics, the class would also see the internal data of its superclass
+      // and modify it, for example when events are added
+      [
+        "$$events",
+        "$$includes",
+        "$$flatIncludes",
+        "$$implements",
+        "$$flatImplements",
+        "$$mixinBaseClassMethods",
+        "$mixinBases",
+        "$$annotations",
+        "$$objects",
+        "$$classtype",
+        "$$instance",
+        "$$allowconstruct",
+        "$$dbClassInfo",
+        "$$pendingDefer",
+        "$$deferComplete",
+        "$$fieldsChecked"
+      ].forEach(key => {
+        Object.defineProperty(clazz, key, {
+          value: undefined,
+          writable: true,
+          configurable: true,
+          enumerable: false
+        });
+      });
+
+      clazz.$$native = true;
+      clazz.superclass = superclass;
+      clazz.constructor = clazz;
+      clazz.prototype = Object.create(nativeClass.prototype);
+      clazz.prototype.constructor = clazz;
+      clazz.prototype.classname = classname;
+
+      qx.Class.__initClass(clazz, classname, superclass, config);
+      return clazz;
+    },
+
+    /**
+     * Sets up the internal data of a new class
+     *
+     * @param subclass {Function} the new class
+     * @param classname {String} name of the class
+     * @param superclass {Function} the superclass
+     * @param config {Map} the class definition
+     */
+    __initClass(subclass, classname, superclass, config) {
+      // Allow easily identifying this class
+      qx.Bootstrap.setDisplayName(subclass, classname);
+
+      // This is a class
+      subclass.$$type = "Class";
+
+      // Save its class type, even when none was specified: with static
+      // inheritance an unset type would be read through the prototype chain
+      // from the superclass, and every concrete subclass of an abstract class
+      // would count as abstract itself.
+      subclass.$$classtype = config.type || null;
+
       let superProperties = superclass.prototype.$$allProperties || {};
 
       // Save this object's properties
@@ -774,8 +975,6 @@ qx.Bootstrap.define("qx.Class", {
         configurable: qx.Class.$$options.propsAccessible || false,
         enumerable: qx.Class.$$options.propsAccessible || false
       });
-
-      return subclass;
     },
 
     /**

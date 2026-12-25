@@ -387,6 +387,37 @@ test("lint entire project with both config formats", async () => {
   }
 });
 
+test("lint ES6 class with decorators", async () => {
+  await createCompileJsonWithConfig([
+    {
+      requires: ["@qooxdoo/qx/browser"],
+      rules: { "no-unused-vars": "error" }
+    }
+  ]);
+  const content = unused => `@qx.decorator.Class({ name: "myapp.Decorated" })
+class Decorated extends qx.core.Object {
+  #count = 0;
+
+  @qx.decorator.Property({ check: "String", init: "" })
+  accessor heading;
+
+  increase() {
+    ${unused}
+    return ++this.#count;
+  }
+}
+`;
+  const file = path.join(myAppDir, "source", "class", "myapp", "Decorated.js");
+  await fsp.writeFile(file, content(""));
+  let result = await testUtils.runCommand(myAppDir, qxCmdPath, "lint", "source/class/myapp/Decorated.js");
+  assert.ok(result.exitCode === 0, testUtils.reportError(result));
+
+  await fsp.writeFile(file, content("const unused = 1;"));
+  result = await testUtils.runCommand(myAppDir, qxCmdPath, "lint", "source/class/myapp/Decorated.js");
+  assert.ok(result.exitCode !== 0, "Other unused variables should still be reported");
+  assert.ok((result.output + result.error).includes("'unused' is assigned a value but never used"));
+});
+
 test("cleanup", async () => {
   try {
     await testUtils.deleteRecursive(testDir);

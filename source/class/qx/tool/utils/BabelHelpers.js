@@ -3,6 +3,32 @@ qx.Class.define("qx.tool.utils.BabelHelpers", {
 
   statics: {
     /**
+     * Returns the full name of an ES6 class with the decorator `@qx.decorator.Class`, which is either
+     * the entry `name` of the argument, or the entry `namespace` followed by the name in the class declaration
+     *
+     * @param {Object} classNode AST node of the class
+     * @param {Object?} configNode AST node of the argument of the decorator
+     * @return {{property: Object?, className: String?}} `property` is the AST node of the entry, null if the
+     *  class has no valid name; `className` is null if the name can only be computed at runtime
+     */
+    getNativeClassName(classNode, configNode) {
+      const properties = (configNode?.properties || []).filter(
+        ({ type, key, computed }) => type == "ObjectProperty" && !computed && ["name", "namespace"].includes(key.name || key.value)
+      );
+      const property = properties[0];
+      const isNamespace = property && (property.key.name || property.key.value) == "namespace";
+      const literal = property?.value.type == "StringLiteral" ? property.value.value : null;
+
+      if (properties.length != 1 || literal === "" || (isNamespace && !classNode.id)) {
+        return { property: null, className: null };
+      }
+      if (literal === null) {
+        return { property, className: null };
+      }
+      return { property, className: isNamespace ? `${literal}.${classNode.id.name}` : literal };
+    },
+
+    /**
      * Helper method that collapses the MemberExpression into a string
      * @param node
      * @returns {string}

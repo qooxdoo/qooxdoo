@@ -108,7 +108,8 @@ qx.Class.define("qx.tool.compiler.meta.StdClassParser", {
 
         parserOpts: {
           allowSuperOutsideMethod: true,
-          sourceType: "script"
+          sourceType: "script",
+          plugins: ["decorators", "decoratorAutoAccessors"]
         },
 
         generatorOpts: {
@@ -149,6 +150,10 @@ qx.Class.define("qx.tool.compiler.meta.StdClassParser", {
             }
             bodyPaths.forEach(path => {
               let node = path.node;
+              if (node.type == "ClassDeclaration" && !found) {
+                found = t.__scanNativeClass(path);
+                return;
+              }
               if (node.type == "ExpressionStatement" && node.expression.type == "CallExpression") {
                 let str = qx.tool.utils.BabelHelpers.collapseMemberExpression(node.expression.callee);
 
@@ -170,11 +175,7 @@ qx.Class.define("qx.tool.compiler.meta.StdClassParser", {
                   };
 
                   metaData.className = node.expression.arguments[0].value;
-                  if (t.__expectedClassname !== metaData.className) {
-                    qx.tool.compiler.Console.warn(
-                      `Class name '${metaData.className}' does not match expected class name '${t.__expectedClassname}' derived from file path.`
-                    );
-                  }
+                  t.__checkClassName(metaData.className);
                   if (typeof metaData.className != "string") {
                     metaData.className = null;
                   }
@@ -187,6 +188,19 @@ qx.Class.define("qx.tool.compiler.meta.StdClassParser", {
           }
         }
       };
+    },
+
+    /**
+     * Warns if the name of the class does not match the path of the file
+     *
+     * @param {String} className name in the class definition
+     */
+    __checkClassName(className) {
+      if (this.__expectedClassname !== className) {
+        qx.tool.compiler.Console.warn(
+          `Class name '${className}' does not match expected class name '${this.__expectedClassname}' derived from file path.`
+        );
+      }
     },
 
     __pluginDependencyScanner() {
@@ -204,6 +218,118 @@ qx.Class.define("qx.tool.compiler.meta.StdClassParser", {
           }
         }
       };
+    },
+
+    /**
+     * Scans an ES6 class; only those with the decorator `@qx.decorator.Class` are Qooxdoo classes
+     *
+     * @param {NodePath} path
+     * @return {Boolean} whether it is a Qooxdoo class
+     */
+    __scanNativeClass(path) {
+      const Helpers = qx.tool.utils.BabelHelpers;
+      let metaData = this.__metaData;
+      let node = path.node;
+
+      // Returns the paths of the arguments of a decorator, null if there is no such decorator
+      const getDecoratorArgs = (elementPath, name) => {
+        let index = (elementPath.node.decorators || []).findIndex(
+          ({ expression }) => expression.type == "CallExpression" && Helpers.collapseMemberExpression(expression.callee) == name
+        );
+
+        return index < 0 ? null : elementPath.get(`decorators.${index}.expression.arguments`);
+      };
+
+      // Comments can be above or below the decorators
+      const getJsDoc = node => Helpers.getJsDoc(node.leadingComments || node.decorators?.[0]?.leadingComments || node.key?.leadingComments);
+
+      const getLocation = node => ({
+        start: node.loc.start,
+        end: node.loc.end
+      });
+
+      const getAnnotation = elementPath => {
+        let args = getDecoratorArgs(elementPath, "qx.decorator.Anno");
+        return args ? args.map(arg => arg.getSource()) : undefined;
+      };
+
+      let configPath = getDecoratorArgs(path, "qx.decorator.Class")?.[0];
+      let { className } = Helpers.getNativeClassName(node, configPath?.node);
+      if (!className) {
+        return false;
+      }
+
+      metaData.type = "class";
+      metaData.className = className;
+      this.__checkClassName(metaData.className);
+      metaData.location = getLocation(node);
+      metaData.jsdoc = getJsDoc(node);
+      if (node.superClass) {
+        metaData.superClass = Helpers.collapseMemberExpression(node.superClass);
+      }
+      let annotation = getAnnotation(path);
+      if (annotation) {
+        metaData.annotation = annotation;
+      }
+
+      // `type`, `include`, `implement` and `events` are the same as in `qx.Class.define`
+      this.__scanClassDef(configPath);
+      path.get("body").traverse(this.__dependencyScanner);
+
+      path.get("body.body").forEach(elementPath => {
+        let element = elementPath.node;
+        if (!["ClassMethod", "ClassProperty", "ClassAccessorProperty"].includes(element.type) || element.computed) {
+          return;
+        }
+        let name = Helpers.collapseMemberExpression(element.key);
+
+        let propertyArgs = getDecoratorArgs(elementPath, "qx.decorator.Property");
+
+        if (propertyArgs) {
+          metaData.properties ??= {};
+          let propMeta = propertyArgs.length ? this.__scanPropertyDefinition(propertyArgs[0].parentPath) : {};
+          let annotation = getAnnotation(elementPath);
+          if (annotation) {
+            propMeta.annotation = annotation;
+          }
+          metaData.properties[name] = Object.assign(propMeta, {
+            location: getLocation(element),
+            jsdoc: getJsDoc(element)
+          });
+          return;
+        }
+        // These methods can not be called
+        if (getDecoratorArgs(elementPath, "qx.decorator.Object")) {
+          return;
+        }
+
+        let meta = { location: getLocation(element) };
+        if (["method", "constructor"].includes(element.kind)) {
+          meta.type = "function";
+          meta.params = element.params.map((param, i) => ({
+            name: Helpers.collapseParam(param, i)
+          }));
+        } else if (element.static && element.value) {
+          meta.init = elementPath.get("value").getSource();
+        }
+        let annotation = getAnnotation(elementPath);
+        if (annotation) {
+          meta.annotation = annotation;
+        }
+        meta.jsdoc = getJsDoc(element);
+
+        if (element.kind == "constructor") {
+          metaData.construct = meta;
+        } else if (name == "destruct" && !element.static) {
+          metaData.destruct = meta;
+        } else {
+          meta.access = name.startsWith("__") ? "private" : name.startsWith("_") ? "protected" : "public";
+          let section = element.static ? "statics" : "members";
+          metaData[section] ??= {};
+          metaData[section][name] = meta;
+        }
+      });
+      return true;
     },
 
     /**
@@ -441,6 +567,59 @@ qx.Class.define("qx.tool.compiler.meta.StdClassParser", {
     },
 
     /**
+     * Scans the definition of a single property
+     *
+     * @param {NodePath} path path which contains the map with the definition
+     * @return {Object} the meta data of the property
+     */
+    __scanPropertyDefinition(path) {
+      let propMeta = {};
+      let visitor = {
+        ObjectProperty(path) {
+          let prop = path.node;
+          path.skip();
+          let value = prop.value;
+          let key = prop.key.type == "Identifier" ? prop.key.name : prop.key.value;
+          switch (key) {
+            case "nullable": {
+              propMeta.nullable = prop.value.value;
+              break;
+            }
+            case "check": {
+              if (value.type == "ArrayExpression") {
+                propMeta.check = value.elements.map(el => el.value);
+              } else {
+                propMeta.check = value.value;
+              }
+              break;
+            }
+            case "@": {
+              if (value.type == "ArrayExpression") {
+                //Serialize the elements of the array to raw JavaScript syntax which can be eval()ed later
+                propMeta.annotation = value.elements.map((el, index) => path.get(`value.elements.${index}`).getSource());
+              } else {
+                //Serialize the single annotation to JavaScript syntax
+                propMeta.annotation = [path.get("value").getSource()];
+              }
+              break;
+            }
+            case "refine": {
+              propMeta.refine = prop.value.value;
+              break;
+            }
+            case "init": {
+              //we don't evaluate init. We just take the raw source because it can be any expression which the compiler might not be able to evaluate.
+              propMeta.init = path.get("value").getSource();
+              break;
+            }
+          }
+        }
+      };
+      path.traverse(visitor);
+      return propMeta;
+    },
+
+    /**
      * Scans the properties in the class definition
      *
      * @param {NodePath[]} paths
@@ -464,50 +643,7 @@ qx.Class.define("qx.tool.compiler.meta.StdClassParser", {
         }
         let name = qx.tool.utils.BabelHelpers.collapseMemberExpression(property.key);
 
-        let propMeta = (metaData.properties[name] = {});
-
-        let visitor = {
-          ObjectProperty(path) {
-            let prop = path.node;
-            path.skip();
-            let value = prop.value;
-            let key = prop.key.type == "Identifier" ? prop.key.name : prop.key.value;
-            switch (key) {
-              case "nullable": {
-                propMeta.nullable = prop.value.value;
-                break;
-              }
-              case "check": {
-                if (value.type == "ArrayExpression") {
-                  propMeta.check = value.elements.map(el => el.value);
-                } else {
-                  propMeta.check = value.value;
-                }
-                break;
-              }
-              case "@": {
-                if (value.type == "ArrayExpression") {
-                  //Serialize the elements of the array to raw JavaScript syntax which can be eval()ed later
-                  propMeta.annotation = value.elements.map((el, index) => path.get(`value.elements.${index}`).getSource());
-                } else {
-                  //Serialize the single annotation to JavaScript syntax
-                  propMeta.annotation = [path.get("value").getSource()];
-                }
-                break;
-              }
-              case "refine": {
-                propMeta.refine = prop.value.value;
-                break;
-              }
-              case "init": {
-                //we don't evaluate init. We just take the raw source because it can be any expression which the compiler might not be able to evaluate.
-                propMeta.init = path.get("value").getSource();
-                break;
-              }
-            }
-          }
-        };
-        path.traverse(visitor);
+        let propMeta = (metaData.properties[name] = this.__scanPropertyDefinition(path));
 
         Object.assign(propMeta, {
           location: {

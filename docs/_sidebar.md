@@ -11,6 +11,7 @@
   - [Object Orientation](/core/oo_feature_summary.md)
     - [Introduction into OO](/core/oo_introduction.md)
     - [Classes](/core/classes.md)
+    - [ES6 classes](/core/es6_classes.md)
     - [Interfaces](/core/interfaces.md) 
     - [Mixins](/core/mixins.md) 
     - [Annotations](/core/annotations.md)
