@@ -159,8 +159,10 @@ qx.Class.define("qx.tool.cli.commands.Lint", {
           reportUnusedInlineConfigs: "off"
         }
       });
+      // ESLint 9 ignores every file outside its cwd, and the compiler is often
+      // installed outside the project (globally, or in a parent folder)
       let linter = new ESLint({
-        cwd: helperFilePath,
+        cwd: process.cwd(),
         cache: this.argv.cache || false,
         overrideConfig: flatConfigs.flat(),
         overrideConfigFile: true,
@@ -199,7 +201,9 @@ qx.Class.define("qx.tool.cli.commands.Lint", {
         }
         if (report.errorCount > 0 || report.warningCount > 0) {
           let outputFormat = this.argv.format || "codeframe";
-          const formatter = await linter.loadFormatter(outputFormat);
+          const formatter = await linter.loadFormatter(
+            this.__resolveFormatter(outputFormat)
+          );
           const s = formatter.format(report);
           // If there are too many errors, the pretty formatter is appallingly slow so if the
           // user has not specified a format, change to compact mode
@@ -248,6 +252,23 @@ qx.Class.define("qx.tool.cli.commands.Lint", {
         } else {
           qx.tool.compiler.Console.info("No errors found!");
         }
+      }
+    },
+
+    /**
+     * Resolves a formatter installed with the compiler, such as the default
+     * "codeframe" or "checkstyle", to its path. ESLint looks a formatter name
+     * up from its cwd, which is the project, so any other name is passed on
+     * unchanged and ESLint resolves it as before.
+     *
+     * @param {String} name the formatter named by --format
+     * @return {String} the path of the compiler's formatter, or the name
+     */
+    __resolveFormatter(name) {
+      try {
+        return require.resolve("eslint-formatter-" + name);
+      } catch (e) {
+        return name;
       }
     },
 
