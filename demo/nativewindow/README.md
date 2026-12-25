@@ -14,6 +14,6 @@ Tests with real windows, which need the npm package `playwright` and its Chromiu
 
 ```bash
 ../../bin/source/qx compile
-node test/run.js      # mouse and keyboard input
+node test/run.js      # mouse and keyboard input, in Firefox with --browser=firefox
 node test/hidden.js   # timers while the main window is hidden, needs a display
 ```
