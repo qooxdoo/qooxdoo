@@ -813,6 +813,22 @@ qx.Bootstrap.define("qx.Class", {
       for (let key in members) {
         let member = members[key];
 
+        // Check if this is a class-defined member overriding a mixin method (issue #9142)
+        // Classes should be able to override mixin methods
+        let isOwnMember =
+          patch !== true &&
+          key != "_createQxObjectImpl" &&
+          proto.hasOwnProperty(key) &&
+          !proto.$$allProperties.hasOwnProperty(key) &&
+          Boolean(proto.$$ownMembers && proto.$$ownMembers.hasOwnProperty(key));
+
+        if (isOwnMember) {
+          // Save the class member to restore it after the mixin member is added
+          // This allows super to work: mixin member is added, then class member
+          // overwrites it but can call super.method() to access the mixin version
+          classOwnMembers[key] = proto[key];
+        }
+
         if (qx.core.Environment.get("qx.debug")) {
           if (key.charAt(0) === "@") {
             var annoKey = key.substring(1);
@@ -844,17 +860,7 @@ qx.Bootstrap.define("qx.Class", {
                 );
               }
 
-              // Check if this is a class-defined member overriding a mixin method (issue #9142)
-              // Classes should be able to override mixin methods
-              let isOwnMember = proto.$$ownMembers && proto.$$ownMembers.hasOwnProperty(key);
-
-              if (isOwnMember) {
-                // Save the class member to restore it after the mixin member is added
-                // This allows super to work: mixin member is added, then class member
-                // overwrites it but can call super.method() to access the mixin version
-                classOwnMembers[key] = proto[key];
-                // Don't skip - let the mixin member be added, then we'll restore the class member
-              } else {
+              if (!isOwnMember) {
                 // Not an own member and not a property, so this is a mixin-to-mixin conflict
                 throw new Error(
                   clazz.classname +
