@@ -42,7 +42,7 @@ async function main() {
       console.log(`ok      ${name}`);
     } catch (error) {
       failed++;
-      console.log(`FAILED  ${name}\n${error.message}\n${errors.join("\n")}`);
+      console.log(`FAILED  ${name}\n${error.stack}\n${errors.join("\n")}`);
       if (screenshots) {
         for (const [i, p] of context.pages().entries()) {
           await p.screenshot({ path: path.join(screenshots, `failed-${name.replace(/\W+/g, "-")}-${i}.png`) }).catch(() => {});
@@ -97,6 +97,17 @@ class App {
     return popup;
   }
 
+  /** Clicks a button which closes its window. */
+  async clickToClose(popup, id) {
+    const click = this.click(popup, id).catch(error => {
+      // The window may be gone before the click is reported as done
+      if (!error.message.includes("has been closed")) {
+        throw error;
+      }
+    });
+    await Promise.all([popup.waitForEvent("close"), click]);
+  }
+
   /** Waits until a function returns a true value in the main window. */
   async until(fn, arg) {
     await this.page.waitForFunction(`(${fn})(qx.core.Init.getApplication(), ${JSON.stringify(arg)})`, null, { polling: 30 });
@@ -143,7 +154,7 @@ const tests = {
     await popup.waitForFunction(() => document.querySelector("input").value === "Orientalism");
     await screenshot(popup, "details");
     await screenshot(app.page, "main");
-    await Promise.all([popup.waitForEvent("close"), app.click(popup, "details/close")]);
+    await app.clickToClose(popup, "details/close");
     await app.logged("details: closed");
   },
 
@@ -293,7 +304,7 @@ const tests = {
     await popup.keyboard.type(" Two.");
     await screenshot(popup, "notes");
     const value = () => page.waitForFunction(() => document.querySelector("textarea")?.value.endsWith("back. One. Two."));
-    await Promise.all([popup.waitForEvent("close"), app.click(popup, "notesToggle")]);
+    await app.clickToClose(popup, "notesToggle");
     await value();
     await app.click(page, "notesText");
     await page.keyboard.press("Control+End");
@@ -345,6 +356,84 @@ const tests = {
     await details.keyboard.type("B");
     await app.until("app => app.getQxObject('details/title').getValue() === 'B'");
     await Promise.all([details.waitForEvent("close"), widgets.waitForEvent("close"), app.page.reload()]);
+  },
+
+  async "a detachable window moves its content out and back"(app) {
+    const { page } = app;
+    const detach = "app => app.getQxObject('letter').getChildControl('detach-button').getContentElement().getDomElement().getBoundingClientRect().toJSON()";
+    const clickDetach = async () => {
+      const { x, y, width, height } = await app.eval(detach);
+      await page.mouse.move(x + width / 2, y + height / 2);
+      const [popup] = await Promise.all([page.waitForEvent("popup"), page.mouse.click(x + width / 2, y + height / 2)]);
+      await popup.waitForSelector("textarea");
+      return popup;
+    };
+    const visible = "app => app.getQxObject('letter').isVisible() && !app.getQxObject('letter').isDetached()";
+
+    await app.click(page, "openLetter");
+    await app.click(page, "letter/text");
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" one");
+    await screenshot(page, "detachable");
+    const size = await app.rect("letter/text");
+    let popup = await clickDetach();
+    await app.logged("letter: detach");
+    assert.strictEqual(await popup.title(), "Letter");
+    const inMain = "app => app.getQxObject('letter/text').getContentElement().getDomElement().ownerDocument === document";
+    assert.strictEqual(await app.eval(inMain), false);
+    const detachedSize = await app.rect("letter/text");
+    assert.deepStrictEqual([detachedSize.width, detachedSize.height], [size.width, size.height]);
+    await app.click(popup, "letter/text");
+    await popup.keyboard.press("Control+End");
+    await popup.keyboard.type(" two");
+    await app.click(popup, "letter/language");
+    await app.clickText(popup, "German");
+    await popup.waitForSelector('text="Not saved"');
+    await screenshot(popup, "detached");
+
+    // opening it again keeps the native window
+    await app.click(page, "openLetter");
+    assert.strictEqual(await app.eval("app => app.getQxObject('letter').isDetached()"), true);
+
+    // the user closes the native window: the content returns
+    await popup.close({ runBeforeUnload: true });
+    await app.logged("letter: attach");
+    await app.until(visible);
+    await page.waitForFunction(() => [...document.querySelectorAll("textarea")].some(area => area.value === "Dear reader, one two"));
+    await app.click(page, "letter/text");
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" three");
+
+    // a modal window blocks the main window, and listeners for keys work
+    await app.eval(`app => {
+      const letter = app.getQxObject("letter");
+      letter.setModal(true);
+      letter.addListener("keypress", e => e.getKeyIdentifier() === "Escape" && letter.attach());
+    }`);
+    popup = await clickDetach();
+    await app.click(page, "notesText");
+    await page.keyboard.type("blocked");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("blocked");
+    await app.click(popup, "letter/text");
+    await Promise.all([popup.waitForEvent("close"), popup.keyboard.press("Escape").catch(() => {})]);
+    await app.until(visible);
+    await app.eval("app => { app.getQxObject('letter').setModal(false); }");
+    await app.click(page, "notesText");
+    assert.ok(!(await app.eval("app => app.getQxObject('notesText').getValue() + app.getQxObject('letter/text').getValue()")).includes("blocked"));
+
+    // closing by the application, which "beforeClose" prevents until it is saved
+    popup = await clickDetach();
+    await app.click(popup, "letter/close");
+    await app.logged("letter: save it first");
+    await app.click(popup, "letter/save");
+    await popup.waitForSelector('text="Saved"');
+    await app.clickToClose(popup, "letter/close");
+    await app.logged("letter: close");
+    assert.strictEqual(await app.eval("app => app.getQxObject('letter').isVisible()"), false);
+    await app.click(page, "openLetter");
+    await app.until(visible);
+    await page.waitForFunction(() => [...document.querySelectorAll("textarea")].some(area => area.value === "Dear reader, one two three"));
   },
 
   async "reloading a native window closes it"(app) {

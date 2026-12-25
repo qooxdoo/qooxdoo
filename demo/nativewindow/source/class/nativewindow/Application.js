@@ -63,6 +63,7 @@ qx.Class.define("nativewindow.Application", {
       const buttons = new qx.ui.container.Composite(new qx.ui.layout.HBox(10));
       buttons.add(open);
       buttons.add(openWidgets);
+      buttons.add(this.__createDetachableWindow());
       page.add(buttons, { row: 0, column: 0, colSpan: 2 });
 
       page.add(this.__createDetachablePanel(), { row: 1, column: 1 });
@@ -174,6 +175,60 @@ qx.Class.define("nativewindow.Application", {
       this._own(text, "notesText");
       this._own(toggle, "notesToggle");
       return place;
+    },
+
+    /**
+     * Creates a qooxdoo window with a button which opens its content in a native
+     * window.
+     *
+     * @return {qx.ui.form.Button} the button which opens the window
+     */
+    __createDetachableWindow() {
+      const win = new nativewindow.DetachableWindow("Letter", "icon/16/apps/utilities-text-editor.png").set({
+        width: 380,
+        height: 260,
+        showStatusbar: true,
+        status: "Not saved"
+      });
+      win.setLayout(new qx.ui.layout.VBox(10));
+      for (const type of ["detach", "attach", "close"]) {
+        win.addListener(type, () => this.log(`letter: ${type}`));
+      }
+      win.addListener("beforeClose", e => {
+        if (win.getStatus() === "Not saved") {
+          this.log("letter: save it first");
+          e.preventDefault();
+        }
+      });
+
+      const text = new qx.ui.form.TextArea("Dear reader,");
+      const language = new qx.ui.form.SelectBox();
+      ["English", "German"].forEach(label => language.add(new qx.ui.form.ListItem(label)));
+      const save = new qx.ui.form.Button("Save");
+      save.addListener("execute", () => win.setStatus("Saved"));
+      const close = new qx.ui.form.Button("Close");
+      close.addListener("execute", () => win.close());
+      const buttons = new qx.ui.container.Composite(new qx.ui.layout.HBox(10));
+      buttons.add(language, { flex: 1 });
+      buttons.add(save);
+      buttons.add(close);
+      win.add(text, { flex: 1 });
+      win.add(buttons);
+
+      const open = new qx.ui.form.Button("Open a detachable window");
+      open.addListener("execute", () => {
+        if (!win.isDetached() && !win.isVisible()) {
+          win.moveTo(60, 120);
+        }
+        win.open();
+      });
+      this._own(open, "openLetter");
+      this._own(win, "letter");
+      for (const [id, widget] of Object.entries({ text, language, save, close })) {
+        widget.setQxObjectId(id);
+        win.addOwnedQxObject(widget);
+      }
+      return open;
     },
 
     /**

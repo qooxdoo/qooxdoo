@@ -16,7 +16,8 @@ button.addListener("execute", () => win.open());
 ```
 
 The application in `demo/nativewindow` shows data binding between windows, a panel
-which moves to its own window and back, and a window with many kinds of widgets.
+which moves to its own window and back, a detachable window, and a window with many
+kinds of widgets.
 
 ## Features
 
@@ -26,6 +27,9 @@ which moves to its own window and back, and a window with many kinds of widgets.
   state, its listeners and its bindings.
 - Popups, menus and tooltips appear in the window of the widget they belong to.
   A `qx.ui.window.Window` must be added to the native window explicitly.
+- With the mixin `qx.ui.window.MDetachable`, the user can move the content of a
+  `qx.ui.window.Window` to a native window and back, see
+  [Detachable Window](detachablewindow.md).
 - Commands with keyboard shortcuts work in all windows.
 - A closed window can be opened again with the same children.
 - All native windows are closed with the main window.
