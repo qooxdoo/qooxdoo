@@ -1505,6 +1505,18 @@ qx.Theme.define("qx.theme.simple.Appearance", {
       }
     },
 
+    "window/detach-button": {
+      alias: "button",
+
+      style(states) {
+        return {
+          icon: qx.theme.simple.Image.URLS["window-detach"],
+          padding: [1, 2],
+          cursor: states.disabled ? undefined : "pointer"
+        };
+      }
+    },
+
     "window/close-button": {
       alias: "button",
 

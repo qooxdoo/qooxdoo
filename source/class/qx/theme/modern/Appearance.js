@@ -78,6 +78,9 @@
  * @asset(qx/decoration/Modern/window/maximize-active-hovered.png)
  * @asset(qx/decoration/Modern/window/maximize-active.png)
  * @asset(qx/decoration/Modern/window/maximize-inactive.png)
+ * @asset(qx/decoration/Modern/window/detach-active-hovered.png)
+ * @asset(qx/decoration/Modern/window/detach-active.png)
+ * @asset(qx/decoration/Modern/window/detach-inactive.png)
  * @asset(qx/decoration/Modern/window/close-active-hovered.png)
  * @asset(qx/decoration/Modern/window/close-active.png)
  * @asset(qx/decoration/Modern/window/close-inactive.png)
@@ -1472,6 +1475,21 @@ qx.Theme.define("qx.theme.modern.Appearance", {
               ? "decoration/window/maximize-active-hovered.png"
               : "decoration/window/maximize-active.png"
             : "decoration/window/maximize-inactive.png",
+          margin: [4, 8, 2, 0]
+        };
+      }
+    },
+
+    "window/detach-button": {
+      alias: "atom",
+
+      style(states) {
+        return {
+          icon: states.active
+            ? states.hovered
+              ? "decoration/window/detach-active-hovered.png"
+              : "decoration/window/detach-active.png"
+            : "decoration/window/detach-inactive.png",
           margin: [4, 8, 2, 0]
         };
       }

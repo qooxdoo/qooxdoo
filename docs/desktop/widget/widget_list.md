@@ -48,3 +48,4 @@
 - [Widget](/desktop/widget/widget.md)
 - [Window](/desktop/widget/window.md)
 - [Native Window](/desktop/widget/nativewindow.md)
+- [Detachable Window](/desktop/widget/detachablewindow.md)
