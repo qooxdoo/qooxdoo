@@ -5,7 +5,9 @@ application, for example to use a second screen. It does not load the applicatio
 again: the code, the theme and all objects stay in the main window, and only the
 DOM elements of the child widgets are in the document of the native window.
 
-> This is a prototype. It has been tested with Chromium only.
+> This is a prototype. It has been tested with Chromium and Firefox, but not with
+> Safari. In Firefox, listeners for `keypress` do not get keys such as arrows and
+> Escape. This is so in all windows of qooxdoo applications, not only in native ones.
 
 ## Example
 
@@ -43,7 +45,8 @@ kinds of widgets.
 - Iframes reload when they move to another window. This is how browsers work.
 - Reloading a native window closes it.
 - Stylesheets are copied to the native window. Later changes are copied only if
-  they are made with `qx.bom.Stylesheet`.
+  they are made with `qx.bom.Stylesheet`. Those that the page may not read, such as
+  the ones of browser extensions in Firefox, are left out.
 - Code which uses the global `document` or `window` itself always gets those of the
   main window. Use `qx.dom.Node.getDocument(element)` for the document of an
   element, and `qx.bom.WindowRegistry.observe()` to do something for every window.

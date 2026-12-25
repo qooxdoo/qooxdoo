@@ -74,12 +74,25 @@ qx.Bootstrap.define("qx.bom.Stylesheet", {
     },
 
     /**
+     * Copies a stylesheet to the document of a secondary window. Stylesheets that
+     * the page may not read are left out. They are not part of the application:
+     * Firefox protects the `style` elements of browser extensions this way.
+     *
      * @param sheet {CSSStyleSheet} stylesheet in the main document
      * @param doc {Document} the target document
      */
     __copySheet(sheet, doc) {
+      let rules;
+      try {
+        rules = sheet.cssRules;
+      } catch (ex) {
+        if (ex.name === "SecurityError") {
+          return;
+        }
+        throw ex;
+      }
       const elem = doc.createElement("style");
-      elem.textContent = Array.from(sheet.cssRules, rule => rule.cssText).join("\n");
+      elem.textContent = Array.from(rules, rule => rule.cssText).join("\n");
       doc.head.appendChild(elem);
       if (!this.__copies.has(sheet)) {
         this.__copies.set(sheet, new Map());

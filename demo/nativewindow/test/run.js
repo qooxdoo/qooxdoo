@@ -1,13 +1,13 @@
 /**
  * Tests the native windows with real mouse and keyboard input.
  *
- *     ../../bin/source/qx compile && node test/run.js [--headed] [--screenshots=<dir>]
+ *     ../../bin/source/qx compile && node test/run.js [--browser=firefox] [--headed] [--screenshots=<dir>]
  *
  * Needs the npm package `playwright`.
  */
 const assert = require("assert");
 const path = require("path");
-const { chromium } = require("playwright");
+const playwright = require("playwright");
 const { startServer } = require("./server");
 
 const screenshots = process.argv.find(arg => arg.startsWith("--screenshots="))?.split("=")[1];
@@ -15,7 +15,8 @@ const screenshots = process.argv.find(arg => arg.startsWith("--screenshots="))?.
 /** Runs all tests, each with a new main window. */
 async function main() {
   const { server, url } = await startServer();
-  const browser = await chromium.launch({ headless: !process.argv.includes("--headed") });
+  const name = process.argv.find(arg => arg.startsWith("--browser="))?.split("=")[1] ?? "chromium";
+  const browser = await playwright[name].launch({ headless: !process.argv.includes("--headed") });
   const only = process.argv.find(arg => arg.startsWith("--only="))?.split("=")[1];
   let failed = 0;
 

@@ -92,6 +92,28 @@ qx.Class.define("qx.test.bom.WindowRegistry", {
       }
     },
 
+    testStylesheetsOfBrowserExtensions() {
+      const Stylesheet = qx.bom.Stylesheet;
+      const doc = this.__win.document;
+      const foreign = Stylesheet.createElement("body { color: rgb(1, 1, 1); }");
+      const own = Stylesheet.createElement("body { background-color: rgb(2, 2, 2); }");
+      // This is what Firefox does for the style elements of extensions
+      Object.defineProperty(foreign, "cssRules", {
+        get() {
+          throw new DOMException("Not allowed to access cross-origin stylesheet", "SecurityError");
+        }
+      });
+      try {
+        Stylesheet.addDocument(doc);
+        const style = this.__win.getComputedStyle(doc.body);
+        this.assertEquals("rgb(2, 2, 2)", style.backgroundColor);
+        this.assertNotEquals("rgb(1, 1, 1)", style.color);
+      } finally {
+        Stylesheet.removeSheet(foreign);
+        Stylesheet.removeSheet(own);
+      }
+    },
+
     testElementsMoveWithTheirListeners() {
       const doc = this.__win.document;
       const target = doc.createElement("div");
