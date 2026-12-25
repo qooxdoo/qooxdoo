@@ -1,7 +1,8 @@
 # Native windows
 
 Prototype of an application which uses native browser windows, see
-[Native Window](../../docs/desktop/widget/nativewindow.md).
+[Native Window](../../docs/desktop/widget/nativewindow.md) and
+[Detachable Window](../../docs/desktop/widget/detachablewindow.md).
 
 ```bash
 cd ../.. && npm ci && ./bootstrap-compiler   # once
