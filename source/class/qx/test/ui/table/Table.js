@@ -639,6 +639,40 @@ qx.Class.define("qx.test.ui.table.Table", {
 
       table.destroy();
       model.dispose();
+    },
+
+    testChangedRowHeightUpdatesTheVisibleRows() {
+      var model = this.createModel();
+      var table = new qx.ui.table.Table(model).set({
+        width: 300,
+        height: 200
+      });
+
+      this.getRoot().add(table);
+      this.flush();
+
+      var scroller = table._getPaneScrollerArr()[0];
+      var pane = scroller.getTablePane();
+      table.setFocusedCell(1, 2);
+      table.setRowHeight(35);
+      this.flush();
+
+      var body = pane.getContentElement().getDomElement().firstChild;
+      this.assertEquals("35px", body.style.lineHeight);
+      this.assertEquals(
+        35,
+        body.childNodes[1].getBoundingClientRect().height,
+        "The rows must have the new height."
+      );
+      var indicator = scroller.getChildControl("focus-indicator");
+      this.assertEquals(
+        69,
+        indicator.getBounds().top,
+        "The focus indicator must move with its row."
+      );
+
+      table.destroy();
+      model.dispose();
     }
   }
 });
