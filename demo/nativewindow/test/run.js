@@ -144,7 +144,7 @@ const tests = {
     await popup.keyboard.type("New title");
     await app.until("app => app.getQxObject('list').getChildren()[0].getLabel() === 'New title'");
     await popup.keyboard.press("Tab");
-    await popup.keyboard.press("Control+a");
+    await popup.keyboard.press("ControlOrMeta+a");
     await popup.keyboard.type("Somebody");
     await popup.keyboard.press("Tab");
     await app.until("app => app.getQxObject('details/author').getValue() === 'Somebody'");
@@ -281,7 +281,7 @@ const tests = {
     await popup.mouse.wheel(0, -5000);
     const cell = await popup.locator('text="Row 2"').first().boundingBox();
     await popup.mouse.dblclick(cell.x + 5, cell.y + 5);
-    await popup.keyboard.press("Control+a");
+    await popup.keyboard.press("ControlOrMeta+a");
     await popup.keyboard.type("Edited");
     await popup.keyboard.press("Enter");
     await app.logged("table: edited Edited");
