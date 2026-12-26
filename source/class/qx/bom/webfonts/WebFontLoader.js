@@ -282,7 +282,7 @@ qx.Class.define("qx.bom.webfonts.WebFontLoader", {
           cssText += rule;
           styleSheet.cssText = cssText;
         } else {
-          styleSheet.insertRule(rule, styleSheet.cssRules.length);
+          qx.bom.Stylesheet.insertRule(styleSheet, rule);
         }
       } catch (ex) {
         if (qx.core.Environment.get("qx.debug")) {

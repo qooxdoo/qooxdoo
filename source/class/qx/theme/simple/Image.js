@@ -44,6 +44,7 @@ qx.Class.define("qx.theme.simple.Image", {
       "window-minimize": "decoration/window/minimize.gif",
       "window-maximize": "decoration/window/maximize.gif",
       "window-restore": "decoration/window/restore.gif",
+      "window-detach": "decoration/window/detach.gif",
       "window-close": "decoration/window/close.gif",
 
       // cursor

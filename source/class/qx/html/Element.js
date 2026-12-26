@@ -127,10 +127,6 @@ qx.Class.define("qx.html.Element", {
     /**  @type {Map} List of all selections. */
     __selection: {},
 
-    __focusHandler: null,
-
-    __mouseCapture: null,
-
     /*
     ---------------------------------------------------------------------------
       PUBLIC ELEMENT FLUSH
@@ -160,23 +156,25 @@ qx.Class.define("qx.html.Element", {
       }
 
       if (!qx.core.Environment.get("qx.headless")) {
-        // blur elements, which will be removed
-        var focusHandler = this.__getFocusHandler();
-        var focusedDomElement = focusHandler.getFocusedElement();
-        if (focusedDomElement && this.__willBecomeInvisible(focusedDomElement)) {
-          focusHandler.blur(focusedDomElement);
-        }
+        for (const win of qx.bom.WindowRegistry.getWindows()) {
+          // blur elements, which will be removed
+          var focusHandler = this.__getFocusHandler(win);
+          var focusedDomElement = focusHandler.getFocusedElement();
+          if (focusedDomElement && this.__willBecomeInvisible(focusedDomElement)) {
+            focusHandler.blur(focusedDomElement);
+          }
 
-        // deactivate elements, which will be removed
-        var activeDomElement = focusHandler.getActive();
-        if (activeDomElement && this.__willBecomeInvisible(activeDomElement)) {
-          qx.bom.Element.deactivate(activeDomElement);
-        }
+          // deactivate elements, which will be removed
+          var activeDomElement = focusHandler.getActive();
+          if (activeDomElement && this.__willBecomeInvisible(activeDomElement)) {
+            qx.bom.Element.deactivate(activeDomElement);
+          }
 
-        // release capture for elements, which will be removed
-        var captureDomElement = this.__getCaptureElement();
-        if (captureDomElement && this.__willBecomeInvisible(captureDomElement)) {
-          qx.bom.Element.releaseCapture(captureDomElement);
+          // release capture for elements, which will be removed
+          var captureDomElement = this.__getCaptureElement(win);
+          if (captureDomElement && this.__willBecomeInvisible(captureDomElement)) {
+            qx.bom.Element.releaseCapture(captureDomElement);
+          }
         }
       }
 
@@ -347,15 +345,12 @@ qx.Class.define("qx.html.Element", {
     /**
      * Get the focus handler
      *
+     * @param win {Window} the window
      * @return {qx.event.handler.Focus} The focus handler
      */
-    __getFocusHandler() {
+    __getFocusHandler(win) {
       if (!qx.core.Environment.get("qx.headless")) {
-        if (!this.__focusHandler) {
-          var eventManager = qx.event.Registration.getManager(window);
-          this.__focusHandler = eventManager.getHandler(qx.event.handler.Focus);
-        }
-        return this.__focusHandler;
+        return qx.event.Registration.getManager(win).getHandler(qx.event.handler.Focus);
       } else {
         throw new Error("Unexpected use of qx.html.Element.__getFocusHandler in headless environment");
       }
@@ -364,15 +359,12 @@ qx.Class.define("qx.html.Element", {
     /**
      * Get the mouse capture element
      *
+     * @param win {Window} the window
      * @return {Element} The mouse capture DOM element
      */
-    __getCaptureElement() {
+    __getCaptureElement(win) {
       if (!qx.core.Environment.get("qx.headless")) {
-        if (!this.__mouseCapture) {
-          var eventManager = qx.event.Registration.getManager(window);
-          this.__mouseCapture = eventManager.getDispatcher(qx.event.dispatch.MouseCapture);
-        }
-        return this.__mouseCapture.getCaptureElement();
+        return qx.event.Registration.getManager(win).getDispatcher(qx.event.dispatch.MouseCapture).getCaptureElement();
       } else {
         throw new Error("Unexpected use of qx.html.Element.__getCaptureElement in headless environment");
       }

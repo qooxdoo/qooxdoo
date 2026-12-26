@@ -181,7 +181,9 @@ qx.Bootstrap.define("qx.bom.AnimationFrame", {
         callback.call(context, time);
       };
       if (req) {
-        return window[req](cb);
+        const win = qx.bom.WindowRegistry.getTimerWindow();
+        // the time passed by another window has a different origin
+        return win[req](win === window ? cb : () => cb());
       } else {
         // make sure to use an indirection because setTimeout passes a
         // number as first argument as well

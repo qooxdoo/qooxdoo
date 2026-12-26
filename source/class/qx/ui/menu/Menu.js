@@ -39,8 +39,7 @@ qx.Class.define("qx.ui.menu.Menu", {
     this._setLayout(new qx.ui.menu.Layout());
 
     // Automatically add to application's root
-    var root = this.getApplicationRoot();
-    root.add(this);
+    this.getApplicationRoot().add(this);
 
     // ARIA attrs
     this.setAriaRole("menu");
@@ -51,9 +50,7 @@ qx.Class.define("qx.ui.menu.Menu", {
 
     // add resize listener
     this.addListener("resize", this._onResize, this);
-    root.addListener("resize", this._onResize, this);
-
-    this._blocker = new qx.ui.core.Blocker(root);
+    this.__connectToRoot();
 
     // Initialize properties
     this.initVisibility();
@@ -230,6 +227,42 @@ qx.Class.define("qx.ui.menu.Menu", {
   members: {
     __scheduledOpen: null,
     __onAfterSlideBarAdd: null,
+
+    /** @type {qx.ui.root.Abstract?} root on which this menu listens */
+    __connectedRoot: null,
+
+    /**
+     * Listens on the root which contains the menu, and creates the blocker for it.
+     */
+    __connectToRoot() {
+      this.__disconnectFromRoot();
+      const root = this.getLayoutParent();
+      root.addListener("resize", this._onResize, this);
+      this.__connectedRoot = root;
+      this._blocker = new qx.ui.core.Blocker(root).set({
+        color: this.getBlockerColor(),
+        opacity: this.getBlockerOpacity()
+      });
+    },
+
+    /**
+     * Reverts {@link #__connectToRoot}.
+     */
+    __disconnectFromRoot() {
+      if (this.__connectedRoot && !this.__connectedRoot.isDisposed()) {
+        this.__connectedRoot.removeListener("resize", this._onResize, this);
+      }
+      this.__connectedRoot = null;
+      this._disposeObjects("_blocker");
+    },
+
+    // overridden
+    setLayoutParent(parent) {
+      super.setLayoutParent(parent);
+      if (this.__connectedRoot && parent && parent !== this.__connectedRoot) {
+        this.__connectToRoot();
+      }
+    },
 
     /** @type {qx.ui.core.Blocker} blocker for background blocking */
     _blocker: null,
@@ -760,8 +793,7 @@ qx.Class.define("qx.ui.menu.Menu", {
       qx.ui.menu.Manager.getInstance().remove(this);
     }
 
-    this.getApplicationRoot().removeListener("resize", this._onResize, this);
+    this.__disconnectFromRoot();
     this._placementTarget = null;
-    this._disposeObjects("_blocker");
   }
 });

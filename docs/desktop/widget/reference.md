@@ -22,7 +22,7 @@
 ## Popups
 
 [popup](popup.md), [tooltip](tooltip.md), [menu](menu.md),  
-[window](window.md)
+[window](window.md), [native window](nativewindow.md), [detachable window](detachablewindow.md)
 
 ## Embed Widgets
 

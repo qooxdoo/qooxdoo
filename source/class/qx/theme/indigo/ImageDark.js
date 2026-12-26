@@ -41,6 +41,7 @@ qx.Class.define("qx.theme.indigo.ImageDark", {
       "window-minimize": "decoration/window/minimize-white.gif",
       "window-maximize": "decoration/window/maximize-white.gif",
       "window-restore": "decoration/window/restore-white.gif",
+      "window-detach": "decoration/window/detach-white.gif",
       "window-close": "decoration/window/close-white.gif",
 
       // cursor

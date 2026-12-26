@@ -38,16 +38,6 @@ qx.Mixin.define("qx.ui.core.MResizable", {
     content.addListener("pointermove", this.__onResizePointerMove, this);
     content.addListener("pointerout", this.__onResizePointerOut, this);
     content.addListener("losecapture", this.__onResizeLoseCapture, this);
-
-    // Get a reference of the drag and drop handler
-    var domElement = content.getDomElement();
-    if (domElement == null) {
-      domElement = window;
-    }
-
-    this.__dragDropHandler = qx.event.Registration.getManager(
-      domElement
-    ).getHandler(qx.event.handler.DragDrop);
   },
 
   /*
@@ -115,7 +105,6 @@ qx.Mixin.define("qx.ui.core.MResizable", {
   */
   /* eslint-disable @qooxdoo/qx/no-refs-in-members */
   members: {
-    __dragDropHandler: null,
     __resizeFrame: null,
     __resizeActive: null,
     __resizeLeft: null,
@@ -146,11 +135,27 @@ qx.Mixin.define("qx.ui.core.MResizable", {
         frame = this.__resizeFrame = new qx.ui.core.Widget();
         frame.setAppearance("resize-frame");
         frame.exclude();
+      }
 
-        qx.core.Init.getApplication().getRoot().add(frame);
+      // The widget may have been moved to another root since the last time
+      const root = this.getApplicationRoot();
+      if (frame.getLayoutParent() !== root) {
+        root.add(frame);
       }
 
       return frame;
+    },
+
+    /**
+     * Whether there is a drag & drop session in the window of this widget.
+     *
+     * @return {Boolean} `true` during a session
+     */
+    __isDragSessionActive() {
+      const elem = this.getContentElement().getDomElement() || window;
+      return qx.event.Registration.getManager(elem)
+        .getHandler(qx.event.handler.DragDrop)
+        .isSessionActive();
     },
 
     /**
@@ -542,7 +547,7 @@ qx.Mixin.define("qx.ui.core.MResizable", {
         e.stopPropagation();
       } else if (
         !this.hasState("maximized") &&
-        !this.__dragDropHandler.isSessionActive()
+        !this.__isDragSessionActive()
       ) {
         this.__computeResizeMode(e);
 
@@ -594,7 +599,5 @@ qx.Mixin.define("qx.ui.core.MResizable", {
       this.__resizeFrame.destroy();
       this.__resizeFrame = null;
     }
-
-    this.__dragDropHandler = null;
   }
 });

@@ -226,7 +226,7 @@ qx.Class.define("qx.event.handler.Focus", {
     focus(element) {
       // Fixed timing issue with IE, see [BUG #3267]
       if (qx.core.Environment.get("engine.name") == "mshtml") {
-        window.setTimeout(function () {
+        this._window.setTimeout(function () {
           try {
             // focus element before set cursor position
             element.focus();
@@ -249,7 +249,7 @@ qx.Class.define("qx.event.handler.Focus", {
         // Fix re-focusing on mousup event
         // See https://github.com/qooxdoo/qooxdoo/issues/9393 and
         // discussion in https://github.com/qooxdoo/qooxdoo/pull/9394
-        window.setTimeout(function () {
+        this._window.setTimeout(function () {
           try {
             element.focus();
           } catch (ex) {}

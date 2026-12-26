@@ -93,6 +93,59 @@ qx.Class.define("qx.html.Node", {
 
       html.useNode(domNode);
       return html;
+    },
+
+    /**
+     * Moves a DOM node with its descendants to another document. In contrast to
+     * the implicit move, which the browser does on insertion, qooxdoo's event
+     * listeners move from the event manager of the old window to the one of the
+     * new window.
+     *
+     * @param domNode {Node} the DOM node
+     * @param doc {Document} the target document
+     */
+    __adoptDomNode(domNode, doc) {
+      const Registration = qx.event.Registration;
+      const nodes = [domNode];
+      if (domNode.querySelectorAll) {
+        nodes.push(...domNode.querySelectorAll("*"));
+      }
+
+      // The old document has no window any more if that was closed
+      const oldWindow = domNode.ownerDocument.defaultView;
+      if (oldWindow) {
+        const manager = Registration.getManager(oldWindow);
+        const focusHandler = manager.getHandler(qx.event.handler.Focus);
+        const focused = focusHandler.getFocusedElement();
+        if (focused && domNode.contains(focused)) {
+          focusHandler.blur(focused);
+        }
+        const active = focusHandler.getActive();
+        if (active && domNode.contains(active)) {
+          focusHandler.deactivate(active);
+        }
+        const mouseCapture = manager.getDispatcher(
+          qx.event.dispatch.MouseCapture
+        );
+        const captured = mouseCapture.getCaptureElement();
+        if (captured && domNode.contains(captured)) {
+          mouseCapture.releaseCapture();
+        }
+        nodes.forEach(node => manager.toggleAttachedEvents(node, false));
+      }
+
+      doc.adoptNode(domNode);
+
+      const manager = Registration.getManager(doc);
+      nodes.forEach(node => {
+        // The handler for "appear" resets this flag. Keep it, because moving a
+        // visible element neither shows nor hides it.
+        const displayed = node.$$displayed;
+        manager.toggleAttachedEvents(node, true);
+        if (displayed !== undefined) {
+          node.$$displayed = displayed;
+        }
+      });
     }
   },
 
@@ -380,13 +433,14 @@ qx.Class.define("qx.html.Node", {
       if (!this._domNode) {
         return false;
       }
-      if (document.body) {
+      const body = this._domNode.ownerDocument.body;
+      if (body) {
         for (
           var domNode = this._domNode;
           domNode != null;
           domNode = domNode.parentElement
         ) {
-          if (domNode === document.body) {
+          if (domNode === body) {
             return true;
           }
         }
@@ -572,12 +626,16 @@ qx.Class.define("qx.html.Node", {
       }
       var length = children.length;
       var child;
+      const doc = this._domNode.ownerDocument;
 
       if (length > 2) {
-        var domElement = document.createDocumentFragment();
+        var domElement = doc.createDocumentFragment();
         for (var i = 0; i < length; i++) {
           child = children[i];
           if (child._domNode && child._included) {
+            if (child._domNode.ownerDocument !== doc) {
+              child._adoptInto(doc);
+            }
             domElement.appendChild(child._domNode);
           }
         }
@@ -588,9 +646,27 @@ qx.Class.define("qx.html.Node", {
         for (var i = 0; i < length; i++) {
           child = children[i];
           if (child._domNode && child._included) {
+            if (child._domNode.ownerDocument !== doc) {
+              child._adoptInto(doc);
+            }
             domElement.appendChild(child._domNode);
           }
         }
+      }
+    },
+
+    /**
+     * Moves the DOM nodes of this node and its descendants to another document,
+     * including those which are currently not part of any document.
+     *
+     * @param doc {Document} the target document
+     */
+    _adoptInto(doc) {
+      if (this._domNode && this._domNode.ownerDocument !== doc) {
+        qx.html.Node.__adoptDomNode(this._domNode, doc);
+      }
+      if (this._children) {
+        this._children.forEach(child => child._adoptInto(doc));
       }
     },
 
@@ -647,6 +723,9 @@ qx.Class.define("qx.html.Node", {
           // If the data element is not there it may mean that it is still
           // marked as visible=false
           if (dataEl != domEl) {
+            if (dataEl.ownerDocument !== domParent.ownerDocument) {
+              dataChild._adoptInto(domParent.ownerDocument);
+            }
             if (domEl) {
               domParent.insertBefore(dataEl, domEl);
             } else {

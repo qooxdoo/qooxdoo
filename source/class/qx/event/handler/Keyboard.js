@@ -370,7 +370,18 @@ qx.Class.define("qx.event.handler.Keyboard", {
             this._idealKeyHandler(keyCode, charCode, type, domEvent);
           }
 
-          this.__firefoxInputFix(domEvent.target, type, keyCode);
+          if (parseInt(qx.core.Environment.get("browser.version"), 10) < 65) {
+            this.__firefoxInputFix(domEvent.target, type, keyCode);
+          }
+          // Newer versions fire "keypress" only for printable keys and enter:
+          // https://bugzilla.mozilla.org/show_bug.cgi?id=968056
+          else if (
+            type == "keydown" &&
+            (kbUtil.isNonPrintableKeyCode(keyCode) ||
+              this._emulateKeyPress[keyCode])
+          ) {
+            this._idealKeyHandler(keyCode, charCode, "keypress", domEvent);
+          }
         },
 
         webkit(domEvent) {
@@ -407,7 +418,7 @@ qx.Class.define("qx.event.handler.Keyboard", {
     /**
      * some keys like "up", "down", "pageup", "pagedown" do not bubble a
      * "keypress" event in Firefox. To work around this bug we attach keypress
-     * listeners directly to the input events.
+     * listeners directly to the input events. Only needed before version 65.
      *
      * https://bugzilla.mozilla.org/show_bug.cgi?id=467513
      *
@@ -583,6 +594,15 @@ qx.Class.define("qx.event.handler.Keyboard", {
         9: true,
         27: true
       },
+
+      gecko:
+        parseInt(qx.core.Environment.get("browser.version"), 10) < 65
+          ? {}
+          : {
+              8: true,
+              9: true,
+              27: true
+            },
 
       default: {}
     }),

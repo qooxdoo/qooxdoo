@@ -61,7 +61,10 @@ qx.Class.define("qx.util.DeferredCallManager", {
      */
     schedule(deferredCall) {
       if (this.__timeoutId == null) {
-        this.__timeoutId = window.setTimeout(this.__timeoutWrapper, 0);
+        this.__timeoutId = qx.bom.WindowRegistry.setTimeout(
+          this.__timeoutWrapper,
+          0
+        );
       }
 
       var callKey = deferredCall.toHashCode();
@@ -85,7 +88,10 @@ qx.Class.define("qx.util.DeferredCallManager", {
      */
     refreshTimeout() {
       if (this.__timeoutId !== null) {
-        this.__timeoutId = window.setTimeout(this.__timeoutWrapper, 0);
+        this.__timeoutId = qx.bom.WindowRegistry.setTimeout(
+          this.__timeoutWrapper,
+          0
+        );
       }
     },
 
@@ -108,7 +114,7 @@ qx.Class.define("qx.util.DeferredCallManager", {
 
       // stop timer if no other calls are waiting
       if (qx.lang.Object.isEmpty(this.__calls) && this.__timeoutId != null) {
-        window.clearTimeout(this.__timeoutId);
+        qx.bom.WindowRegistry.clearTimer(this.__timeoutId);
         this.__timeoutId = null;
       }
     },
@@ -149,7 +155,7 @@ qx.Class.define("qx.util.DeferredCallManager", {
 
   destruct() {
     if (this.__timeoutId != null) {
-      window.clearTimeout(this.__timeoutId);
+      qx.bom.WindowRegistry.clearTimer(this.__timeoutId);
     }
     this.__timeoutWrapper = this.__calls = null;
   }
