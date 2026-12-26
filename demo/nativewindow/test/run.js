@@ -91,6 +91,11 @@ class App {
     await page.mouse.click(x, y, options);
   }
 
+  /** Shows a section of the demo, by clicking its entry in the list. */
+  async section(name) {
+    await this.click(this.page, `section-${name}`);
+  }
+
   /** Clicks a button in the main window and returns the window which it opens. */
   async openWindow(id) {
     const [popup] = await Promise.all([this.page.waitForEvent("popup"), this.click(this.page, id)]);
@@ -136,7 +141,29 @@ async function screenshot(page, name) {
 }
 
 const tests = {
+  async "the smallest example binds a field in each window"(app) {
+    await app.section("basics");
+    const popup = await app.openWindow("basicsOpen");
+    await app.click(popup, "basicsField", { clickCount: 3 });
+    await popup.keyboard.type("From the window");
+    await app.until("app => app.getQxObject('basicsMain').getValue() === 'From the window'");
+    await app.click(app.page, "basicsMain", { clickCount: 3 });
+    await app.page.keyboard.type("From the main window");
+    await popup.waitForFunction(() => document.querySelector("input").value === "From the main window");
+    await screenshot(popup, "basics");
+    await screenshot(app.page, "basics-main");
+  },
+
+  async "every section is shown, and has a link"(app) {
+    for (const name of ["basics", "data", "moving", "detachable", "widgets", "introduction"]) {
+      await app.section(name);
+      await app.page.waitForFunction(hash => location.hash === hash, `#${name}`);
+      await screenshot(app.page, `section-${name}`);
+    }
+  },
+
   async "typing, tab and clicks, with data bound to the main window"(app) {
+    await app.section("data");
     const popup = await app.openWindow("open");
     assert.strictEqual(await popup.title(), "Details");
     assert.strictEqual(await popup.evaluate(() => document.compatMode), "CSS1Compat");
@@ -160,6 +187,7 @@ const tests = {
   },
 
   async "same styles as in the main window, also after changes"(app) {
+    await app.section("data");
     const popup = await app.openWindow("open");
     const count = page => page.evaluate(() => [...document.styleSheets].map(sheet => sheet.cssRules.length).filter(Boolean));
     assert.deepStrictEqual(await count(popup), await count(app.page));
@@ -176,6 +204,7 @@ const tests = {
   },
 
   async "select box, combo box and date field"(app) {
+    await app.section("widgets");
     const popup = await app.openWindow("openWidgets");
     await app.click(popup, "widgets/selectBox");
     await popup.waitForSelector('text="Thesis"');
@@ -201,6 +230,7 @@ const tests = {
   },
 
   async "menu, submenu and keyboard shortcut"(app) {
+    await app.section("widgets");
     const popup = await app.openWindow("openWidgets");
     await app.click(popup, "widgets/menuButton");
     const item = await app.rect("widgets/menuExport");
@@ -221,6 +251,7 @@ const tests = {
   },
 
   async "tooltip"(app) {
+    await app.section("widgets");
     const popup = await app.openWindow("openWidgets");
     const button = await app.rect("widgets/tooltip");
     await popup.mouse.move(button.x - 5, button.y);
@@ -230,6 +261,7 @@ const tests = {
   },
 
   async "modal qooxdoo window inside, can be moved"(app) {
+    await app.section("widgets");
     const popup = await app.openWindow("openWidgets");
     await app.click(popup, "widgets/openDialog");
     const before = await app.rect("widgets/dialog");
@@ -256,6 +288,7 @@ const tests = {
   },
 
   async "drag and drop"(app) {
+    await app.section("widgets");
     const popup = await app.openWindow("openWidgets");
     const item = await popup.locator('text="Two"').boundingBox();
     const target = await app.rect("widgets/dropTarget");
@@ -272,6 +305,7 @@ const tests = {
   },
 
   async "table: click, wheel and cell editor"(app) {
+    await app.section("widgets");
     const popup = await app.openWindow("openWidgets");
     await app.rect("widgets/table");
     await app.clickText(popup, "Row 3");
@@ -288,6 +322,7 @@ const tests = {
   },
 
   async "resizing the native window"(app) {
+    await app.section("widgets");
     const popup = await app.openWindow("openWidgets");
     await popup.setViewportSize({ width: 800, height: 600 });
     await app.until("app => app.getQxObject('widgets').getBounds().width === 800 && app.getQxObject('widgets').getBounds().height === 600");
@@ -295,6 +330,7 @@ const tests = {
   },
 
   async "a panel moves to a window and back, and keeps its state"(app) {
+    await app.section("moving");
     const { page } = app;
     await app.click(page, "notesText");
     await page.keyboard.press("Control+End");
@@ -322,6 +358,7 @@ const tests = {
   },
 
   async "popups work in both windows in turn, and after reopening"(app) {
+    await app.section("widgets");
     let popup = await app.openWindow("openWidgets");
     await app.click(popup, "widgets/selectBox");
     await app.clickText(popup, "Article");
@@ -347,7 +384,9 @@ const tests = {
   },
 
   async "two windows at once, closed with the main window"(app) {
+    await app.section("data");
     const details = await app.openWindow("open");
+    await app.section("widgets");
     const widgets = await app.openWindow("openWidgets");
     await app.click(details, "details/author", { clickCount: 3 });
     await details.keyboard.type("A");
@@ -360,6 +399,7 @@ const tests = {
   },
 
   async "a detachable window moves its content out and back"(app) {
+    await app.section("detachable");
     const { page } = app;
     const detach = "app => app.getQxObject('letter').getChildControl('detach-button').getContentElement().getDomElement().getBoundingClientRect().toJSON()";
     const clickDetach = async () => {
@@ -412,7 +452,7 @@ const tests = {
       letter.addListener("keypress", e => e.getKeyIdentifier() === "Escape" && letter.attach());
     }`);
     popup = await clickDetach();
-    await app.click(page, "notesText");
+    await app.click(page, "letterScratch");
     await page.keyboard.type("blocked");
     await page.keyboard.press("Tab");
     await page.keyboard.type("blocked");
@@ -420,8 +460,8 @@ const tests = {
     await Promise.all([popup.waitForEvent("close"), popup.keyboard.press("Escape").catch(() => {})]);
     await app.until(visible);
     await app.eval("app => { app.getQxObject('letter').setModal(false); }");
-    await app.click(page, "notesText");
-    assert.ok(!(await app.eval("app => app.getQxObject('notesText').getValue() + app.getQxObject('letter/text').getValue()")).includes("blocked"));
+    await app.click(page, "letterScratch");
+    assert.ok(!(await app.eval("app => (app.getQxObject('letterScratch').getValue() ?? '') + app.getQxObject('letter/text').getValue()")).includes("blocked"));
 
     // closing by the application, which "beforeClose" prevents until it is saved
     popup = await clickDetach();
@@ -438,6 +478,7 @@ const tests = {
   },
 
   async "reloading a native window closes it"(app) {
+    await app.section("data");
     const popup = await app.openWindow("open");
     await Promise.all([popup.waitForEvent("close"), popup.evaluate(() => location.reload()).catch(() => {})]);
     await app.logged("details: closed");

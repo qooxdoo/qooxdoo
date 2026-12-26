@@ -1,6 +1,6 @@
 # Native windows
 
-Prototype of an application which uses native browser windows, see
+A guided demo of native browser windows, one section for each feature, see
 [Native Window](../../docs/desktop/widget/nativewindow.md) and
 [Detachable Window](../../docs/desktop/widget/detachablewindow.md).
 
