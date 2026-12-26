@@ -2,7 +2,8 @@
 
 ## Fixes
 
-
+- In build targets, the member of a mixin replaced a member of the same name in the class that
+  includes the mixin. Now the member of the class wins, as it already did in source targets. (#9142)
 
 # 8.0.0-beta.4
 
