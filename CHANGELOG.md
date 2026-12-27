@@ -1,8 +1,18 @@
 # Upcoming changes
 
 ## Fixes
-
-
+- The compiler crashed with `Cannot read properties of undefined (reading 'replace')` on
+  nested destructuring, for example `const [[a], b] = ...`, `const { x: { a } } = ...` or
+  `const [{ a = 1 }] = ...`, and on any destructuring in a `catch` clause, for example
+  `catch ({ message })`. Destructuring patterns can now be nested to any depth in variable
+  declarations, loops, function parameters and `catch` clauses.
+- The compiler crashed with the same message on a method of an ES6 class whose name is not a
+  plain identifier, for example `class A { [Symbol.iterator]() {} }` or `class A { "foo"() {} }`.
+  The compiler also took the name of every ES6 class method for a variable. It therefore did not
+  warn when a variable of that name was used but not declared, and it missed the dependency on a
+  class whose namespace starts with that name.
+- The compiler warned `Unresolved use of symbol` for function parameters, `catch` variables,
+  functions and classes whose name starts with `__`, although they were declared.
 
 # 8.0.0-beta.4
 
