@@ -738,6 +738,7 @@ qx.Bootstrap.define("qx.Class", {
           subclass.$$annotations = null;
           subclass.$$mixinBaseClassMethods = null;
           subclass.$mixinBases = null;
+          subclass.$$superMembers = null;
         }
       }
 
@@ -827,6 +828,12 @@ qx.Bootstrap.define("qx.Class", {
           // This allows super to work: mixin member is added, then class member
           // overwrites it but can call super.method() to access the mixin version
           classOwnMembers[key] = proto[key];
+
+          // What `super` refers to in the members of the class: the members of the superclass,
+          // hidden by the mixin members which the class overrides. The compiler generates the access.
+          if (!clazz.$$superMembers) {
+            clazz.$$superMembers = Object.create(clazz.superclass.prototype);
+          }
         }
 
         if (qx.core.Environment.get("qx.debug")) {
@@ -906,12 +913,13 @@ qx.Bootstrap.define("qx.Class", {
             member = qx.core.Aspect.wrap(clazz.classname, member, key);
           }
 
-          // Allow base calls
-          if (key in clazz.prototype) {
+          // Allow base calls. The base of a mixin member is never the class member which overrides it
+          let baseMembers = isOwnMember ? clazz.$$superMembers : clazz.prototype;
+          if (isOwnMember || key in baseMembers) {
             if (patch && typeof member == "function") {
               member.self = clazz;
             }
-            member.base = clazz.prototype[key];
+            member.base = baseMembers[key];
             // Fix: per-mixin-per-class storage to prevent clobbering when the same mixin
             // is included/patched into multiple classes, or when multiple mixins override
             // the same method in the same class.
@@ -922,7 +930,7 @@ qx.Bootstrap.define("qx.Class", {
               if (!clazz.$mixinBases.has(mixin)) {
                 clazz.$mixinBases.set(mixin, {});
               }
-              clazz.$mixinBases.get(mixin)[key] = clazz.prototype[key];
+              clazz.$mixinBases.get(mixin)[key] = baseMembers[key];
             }
           }
 
@@ -960,6 +968,7 @@ qx.Bootstrap.define("qx.Class", {
           // Set up base call: the class member's base should point to the mixin member
           // This is crucial for this.base(arguments) to work correctly
           classMember.base = mixinMember;
+          clazz.$$superMembers[key] = mixinMember;
 
           // Also set member.self for proper context (similar to patch behavior)
           classMember.self = clazz;

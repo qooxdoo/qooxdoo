@@ -343,25 +343,26 @@ qx.Bootstrap.define("qx.Mixin", {
         var fn = null;
 
         if (mixedInAt) {
-          // Multiple mixins can provide an implementation, in which
-          //  case the mixin which was added second's "base"
-          //  implementation is the first mixin's method
-          for (var i = mixedInIndex - 1; i > -1; i--) {
-            var peerMixin = mixedInAt.$$flatIncludes[i];
-            if (peerMixin.$$members && peerMixin.$$members[methodName]) {
-              fn = peerMixin.$$members[methodName];
-              break;
+          // The base is recorded per mixin and per class when the mixin is added, to avoid clobbering
+          // when the same mixin is included in multiple classes or when multiple mixins override the
+          // same method. This also finds a member of the class which was patched by the mixin.
+          var bases = mixedInAt.$mixinBases?.get(mixin);
+          if (bases && methodName in bases) {
+            fn = bases[methodName] ?? null;
+          } else {
+            // Multiple mixins can provide an implementation, in which
+            //  case the mixin which was added second's "base"
+            //  implementation is the first mixin's method
+            for (var i = mixedInIndex - 1; i > -1; i--) {
+              var peerMixin = mixedInAt.$$flatIncludes[i];
+              if (peerMixin.$$members && peerMixin.$$members[methodName]) {
+                fn = peerMixin.$$members[methodName];
+                break;
+              }
             }
-          }
 
-          // Try looking in the class itself
-          if (!fn && mixedInAt.prototype[methodName]) {
-            // Use per-mixin-per-class storage to avoid clobbering when the same mixin
-            // is included in multiple classes or when multiple mixins override the same method
-            if (mixedInAt.$mixinBases && mixedInAt.$mixinBases.has(mixin)) {
-              fn = mixedInAt.$mixinBases.get(mixin)[methodName] ?? null;
-            }
-            if (!fn) {
+            // Try looking in the class itself
+            if (!fn && mixedInAt.prototype[methodName]) {
               // Fallback: traverse .base chain (works for patch=true since each patch
               // creates a unique wrapper function with its own .base property)
               fn = mixedInAt.prototype[methodName];

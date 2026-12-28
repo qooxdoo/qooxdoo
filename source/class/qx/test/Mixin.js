@@ -1223,7 +1223,6 @@ qx.Class.define("qx.test.Mixin", {
     /**
      * Test for issue #9142: Classes should be able to override mixin methods
      * This test verifies that a class can override a method defined in a mixin
-     * and can optionally call the mixin's implementation using super
      */
     testMixinMethodOverride() {
       // Define a mixin with a method
@@ -1256,8 +1255,6 @@ qx.Class.define("qx.test.Mixin", {
       obj1.dispose();
 
       // Test 2: Class completely overrides mixin methods with different implementations
-      // Note: Calling the mixin's version from the class override is not currently
-      // supported by qooxdoo's base call mechanism (this.base looks in superclass, not mixins)
       qx.Class.define("qx.OverrideClass2", {
         extend: qx.core.Object,
         include: qx.MOverridable,
@@ -1316,6 +1313,104 @@ qx.Class.define("qx.test.Mixin", {
       qx.Class.undefine("qx.OverrideClass2");
       qx.Class.undefine("qx.OverrideClass3");
       qx.Class.undefine("qx.OverrideClass4");
+    },
+
+    /**
+     * A class which overrides a mixin method reaches the mixin's version with
+     * `super`, and the mixin reaches the version of the superclass
+     */
+    testMixinMethodOverrideSuper() {
+      qx.Mixin.define("qx.MOverrideSuper", {
+        members: {
+          greet(name) {
+            return "mixin " + name;
+          },
+          chain() {
+            return super.chain() + " mixin";
+          },
+          noBase() {
+            return super.noBase();
+          }
+        }
+      });
+      qx.Class.define("qx.OverrideSuperBase", {
+        extend: qx.core.Object,
+        members: {
+          chain() {
+            return "base";
+          },
+          plain() {
+            return "base";
+          }
+        }
+      });
+      qx.Class.define("qx.OverrideSuper1", {
+        extend: qx.OverrideSuperBase,
+        include: qx.MOverrideSuper,
+        members: {
+          greet(name) {
+            return super.greet(name) + " class";
+          },
+          chain() {
+            return this.base(arguments) + " class";
+          },
+          plain() {
+            return super.plain() + " class";
+          },
+          noBase() {
+            return super.noBase();
+          }
+        }
+      });
+      // a subclass, which must not use the mixin methods of its superclass
+      qx.Class.define("qx.OverrideSuper2", {
+        extend: qx.OverrideSuper1,
+        members: {
+          greet(name) {
+            return super.greet(name) + " sub";
+          },
+          chain() {
+            return super.chain() + " sub";
+          }
+        }
+      });
+      // the mixin is included after the class was defined
+      qx.Class.define("qx.OverrideSuper3", {
+        extend: qx.OverrideSuperBase,
+        members: {
+          chain() {
+            return super.chain() + " late";
+          }
+        }
+      });
+      qx.Class.include(qx.OverrideSuper3, qx.MOverrideSuper);
+
+      const obj1 = new qx.OverrideSuper1();
+      this.assertEquals("mixin x class", obj1.greet("x"));
+      this.assertEquals("base mixin class", obj1.chain());
+      this.assertEquals("base class", obj1.plain());
+      if (this.isDebugOn()) {
+        this.assertException(() => obj1.noBase(), Error, "Cannot find base class method");
+      }
+      const obj2 = new qx.OverrideSuper2();
+      this.assertEquals("mixin x class sub", obj2.greet("x"));
+      this.assertEquals("base mixin class sub", obj2.chain());
+      const obj3 = new qx.OverrideSuper3();
+      this.assertEquals("base mixin late", obj3.chain());
+
+      // a patch wraps the class member, which still reaches the first mixin
+      qx.Mixin.define("qx.MOverrideSuperPatch", {
+        members: {
+          chain() {
+            return super.chain() + " patch";
+          }
+        }
+      });
+      qx.Class.patch(qx.OverrideSuper3, qx.MOverrideSuperPatch);
+      this.assertEquals("base mixin late patch", obj3.chain());
+
+      [obj1, obj2, obj3].forEach(obj => obj.dispose());
+      ["qx.OverrideSuper3", "qx.OverrideSuper2", "qx.OverrideSuper1", "qx.OverrideSuperBase"].forEach(name => qx.Class.undefine(name));
     }
   }
 });

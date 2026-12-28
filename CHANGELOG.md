@@ -4,6 +4,10 @@
 
 - In build targets, the member of a mixin replaced a member of the same name in the class that
   includes the mixin. Now the member of the class wins, as it already did in source targets. (#9142)
+- A class that overrides a method of a mixin it includes could not call the method of the mixin:
+  `super.foo()` and `this.base(arguments)` skipped it, or failed with `Cannot read properties of
+  undefined (reading 'call')`. Both now call the mixin's method, and `super` in the mixin calls
+  the method of the superclass. (#9142)
 
 # 8.0.0-beta.4
 
