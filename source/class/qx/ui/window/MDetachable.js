@@ -14,6 +14,8 @@
  * Lets the content of a window move to a native browser window and back. It is
  * meant for subclasses of {@link qx.ui.window.Window}.
  *
+ * This feature is EXPERIMENTAL. Its interface may yet change.
+ *
  * The caption bar gets an additional button which opens the content in a
  * {@link qx.ui.window.NativeWindow}. This window is hidden meanwhile. When the
  * user closes the native window, the content returns to this window, so nothing

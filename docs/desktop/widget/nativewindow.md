@@ -5,9 +5,8 @@ application, for example to use a second screen. It does not load the applicatio
 again: the code, the theme and all objects stay in the main window, and only the
 DOM elements of the child widgets are in the document of the native window.
 
-> This is a prototype. It has been tested with Chromium and Firefox, but not with
-> Safari. In Firefox, listeners for `keypress` do not get keys such as arrows and
-> Escape. This is so in all windows of qooxdoo applications, not only in native ones.
+> This feature is EXPERIMENTAL. Its interface may yet change. It has been tested with
+> Chromium and Firefox, but not with Safari or with touch.
 
 ## Example
 

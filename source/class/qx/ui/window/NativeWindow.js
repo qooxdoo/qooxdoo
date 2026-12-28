@@ -14,6 +14,8 @@
  * A native browser window which is a part of the application, for example to
  * use a second screen.
  *
+ * This feature is EXPERIMENTAL. Its interface may yet change.
+ *
  * The new window does not load the application again. The code, the theme and
  * all objects stay in the main window, and only the DOM elements of the child
  * widgets are in the document of the new window. So the children can use the

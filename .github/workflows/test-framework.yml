@@ -45,3 +45,40 @@ jobs:
       - name: install and run tests
         run:  npm test -- --browsers=chromium,firefox --terse --headless
         shell: bash
+
+  native-windows:
+    name: native windows
+    runs-on: ubuntu-latest
+    if: "!contains(github.event.head_commit.message, 'skip ci')"
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v7
+
+      - name: use node.js 24.x
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+
+      - name: compile the demo
+        run: |
+          npm ci
+          node ./bootstrap-compiler
+          cd demo/nativewindow && ../../bin/build/qx compile
+
+      # after the bootstrap, which installs the dependencies again and removes others
+      - name: install playwright
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium firefox
+
+      - name: mouse and keyboard input in Chromium
+        run: node demo/nativewindow/test/run.js
+
+      - name: mouse and keyboard input in Firefox
+        if: "!cancelled()"
+        run: node demo/nativewindow/test/run.js --browser=firefox
+
+      - name: timers while the main window is hidden
+        if: "!cancelled()"
+        run: xvfb-run node demo/nativewindow/test/hidden.js

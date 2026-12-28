@@ -33,7 +33,15 @@ async function until(fn) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "nativewindow-"));
   const browser = spawn(
     chromium.executablePath(),
-    ["--no-sandbox", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, url],
+    [
+      "--no-sandbox",
+      "--no-first-run",
+      // With this feature, some installations of Chrome do not slow down a hidden window which has a visible native window
+      "--disable-features=NoThrottlingVisibleAgent",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${profile}`,
+      url
+    ],
     { stdio: "ignore" }
   );
   try {

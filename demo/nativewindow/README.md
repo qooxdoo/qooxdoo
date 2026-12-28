@@ -10,7 +10,7 @@ cd demo/nativewindow
 ../../bin/source/qx serve                    # then open http://localhost:8080/nativewindow/
 ```
 
-Tests with real windows, which need the npm package `playwright` and its Chromium:
+Tests with real windows, which CI runs too. They need the npm package `playwright` and its browsers:
 
 ```bash
 ../../bin/source/qx compile

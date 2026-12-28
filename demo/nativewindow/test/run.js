@@ -253,6 +253,9 @@ const tests = {
   async "tooltip"(app) {
     await app.section("widgets");
     const popup = await app.openWindow("openWidgets");
+    // Headless Firefox has one mouse for all windows, and they are at the same place. So the main window gets
+    // "pointerout" too when the pointer is in the native window, which cannot happen on a real screen.
+    await app.page.evaluate(() => window.addEventListener("pointerout", e => e.stopImmediatePropagation(), true));
     const button = await app.rect("widgets/tooltip");
     await popup.mouse.move(button.x - 5, button.y);
     await popup.mouse.move(button.x, button.y);

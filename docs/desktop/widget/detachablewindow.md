@@ -4,9 +4,8 @@ The mixin `qx.ui.window.MDetachable` gives a [Window](window.md) an additional
 button in the caption bar, which opens the content in a
 [Native Window](nativewindow.md). The window itself is hidden meanwhile.
 
-> This is a prototype. It has been tested with Chromium and Firefox, but not with
-> Safari. In Firefox, listeners for `keypress` do not get keys such as arrows and
-> Escape. This is so in all windows of qooxdoo applications, not only in native ones.
+> This feature is EXPERIMENTAL. Its interface may yet change. It has been tested with
+> Chromium and Firefox, but not with Safari or with touch.
 
 ## Example
 
