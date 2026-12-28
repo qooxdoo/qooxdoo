@@ -60,8 +60,9 @@ qx.Class.define("qx.tool.cli.commands.Lint", {
 
           format: {
             alias: "f",
-            describe: "use a specific output format",
-            default: "codeframe"
+            describe:
+              'use a specific output format (default "codeframe", or "compact" for more than 150 problems)',
+            type: "string"
           },
 
           outputFile: {
@@ -201,10 +202,6 @@ qx.Class.define("qx.tool.cli.commands.Lint", {
         }
         if (report.errorCount > 0 || report.warningCount > 0) {
           let outputFormat = this.argv.format || "codeframe";
-          const formatter = await linter.loadFormatter(
-            this.__resolveFormatter(outputFormat)
-          );
-          const s = formatter.format(report);
           // If there are too many errors, the pretty formatter is appallingly slow so if the
           // user has not specified a format, change to compact mode
           const maxDefaultFormatErrorCount = 150;
@@ -224,6 +221,10 @@ qx.Class.define("qx.tool.cli.commands.Lint", {
               );
             }
           }
+          const formatter = await linter.loadFormatter(
+            this.__resolveFormatter(outputFormat)
+          );
+          const s = formatter.format(report);
           if (this.argv.outputFile) {
             if (this.argv.verbose) {
               qx.tool.compiler.Console.info(

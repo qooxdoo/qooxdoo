@@ -77,6 +77,11 @@ over `compile.json`.
 example globally, and failed with `All files matched by '…/source/class/**/*.js'
 are ignored`. `--format=checkstyle` failed with `The checkstyle formatter is no longer
 part of core ESLint`. Both work again. (#10989)
+- `qx lint --format=unix` failed with `The unix formatter is no longer part of core
+ESLint`, and so did `compact`, `junit`, `tap`, `visualstudio` and `jslint-xml`.
+These formats work again.
+- With more than 150 problems and no `--format`, `qx lint` announced `switching to
+"compact" style report` but kept the slow default report; it now writes the compact report.
 
 # v7.0.0
 
