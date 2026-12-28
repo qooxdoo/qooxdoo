@@ -603,6 +603,8 @@ qx.Class.define("qx.ui.table.pane.Scroller", {
      */
     onRowHeightChanged() {
       this.updateVerScrollBarMaximum();
+      // the scroll position and the height of the pane now stand for other rows
+      this._updateContent();
       this.__tablePane.updateContent(true);
       this._updateFocusIndicator();
     },

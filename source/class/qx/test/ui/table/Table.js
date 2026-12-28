@@ -673,6 +673,71 @@ qx.Class.define("qx.test.ui.table.Table", {
 
       table.destroy();
       model.dispose();
+    },
+
+    /**
+     * Creates a table with 1000 rows and shows it.
+     *
+     * @param rowHeight {Integer} the height of the rows
+     * @return {qx.ui.table.Table} the table
+     */
+    __showLongTable(rowHeight) {
+      var model = this.createModel();
+      model.setData(this.createRandomRows(1000));
+      var table = new qx.ui.table.Table(model).set({
+        width: 300,
+        height: 300,
+        rowHeight: rowHeight
+      });
+
+      this.getRoot().add(table);
+      this.flush();
+      return table;
+    },
+
+    testSmallerRowHeightFillsThePane() {
+      var table = this.__showLongTable(40);
+      table.setRowHeight(20);
+      this.flush();
+
+      var pane = table._getPaneScrollerArr()[0].getTablePane();
+      var paneHeight = pane.getLayoutParent().getInnerSize().height;
+      var body = pane.getContentElement().getDomElement().firstChild;
+      var rowsHeight = body.childNodes.length * 20;
+      this.assertTrue(
+        rowsHeight >= paneHeight,
+        "The rows must fill the pane, but fill only " +
+          rowsHeight +
+          " of " +
+          paneHeight +
+          " px."
+      );
+
+      var model = table.getTableModel();
+      table.destroy();
+      model.dispose();
+    },
+
+    testChangedRowHeightUpdatesTheFirstVisibleRow() {
+      var table = this.__showLongTable(20);
+      var scroller = table._getPaneScrollerArr()[0];
+      var pane = scroller.getTablePane();
+      scroller.setScrollY(1000);
+      this.flush();
+      this.assertEquals(50, pane.getFirstVisibleRow());
+
+      table.setRowHeight(40);
+      this.flush();
+      this.assertEquals(1000, scroller.getScrollY());
+      this.assertEquals(
+        25,
+        pane.getFirstVisibleRow(),
+        "The first visible row must match the scroll position."
+      );
+
+      var model = table.getTableModel();
+      table.destroy();
+      model.dispose();
     }
   }
 });
