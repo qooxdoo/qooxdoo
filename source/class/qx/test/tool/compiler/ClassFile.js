@@ -32,15 +32,16 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
   members: {
     /**
      * Builds a minimal `ClassFileConfig` sufficient for scope analysis.
+     * @param {String} [manglePrivates] "off" (the default), "readable" or "unreadable"
      * @returns {qx.tool.compiler.ClassFileConfig}
      */
-    __createConfig() {
+    __createConfig(manglePrivates = "off") {
       const CF = qx.tool.compiler.ClassFile;
       let config = new qx.tool.compiler.ClassFileConfig();
       config.setBabelConfig({});
       config.setEnvironment({});
       config.setApplicationTypes(["node"]);
-      config.setManglePrivates("off");
+      config.setManglePrivates(manglePrivates);
       config.setSymbols([...CF.QX_GLOBALS, ...CF.COMMON_GLOBALS, ...CF.BROWSER_GLOBALS]);
       return config;
     },
@@ -95,12 +96,23 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
       const fs = require("fs");
       const path = require("path");
       let filename = path.join("unittest", "compiler", className + ".js");
-      let src = fs.readFileSync(filename, "utf8");
-      let classFile = new qx.tool.compiler.ClassFile(this.__createMetaDb(), this.__createConfig(), className, "");
+      return this.__compileSource(className, fs.readFileSync(filename, "utf8"), filename);
+    },
+
+    /**
+     * Compiles the source code of a class.
+     * @param {String} className name of the class which is defined in `src`
+     * @param {String} src the source code
+     * @param {String} filename the filename to report
+     * @param {String} [manglePrivates] "off" (the default), "readable" or "unreadable"
+     * @returns {{classFile: qx.tool.compiler.ClassFile, code: String, dbClassInfo: Object, markerIds: String[]}}
+     */
+    __compileSource(className, src, filename, manglePrivates) {
+      let classFile = new qx.tool.compiler.ClassFile(this.__createMetaDb(), this.__createConfig(manglePrivates), className, "__P_1_");
       let result = classFile.compile(src, filename);
       let dbClassInfo = (result && result.dbClassInfo) || {};
       let markerIds = (dbClassInfo.markers || []).map(marker => marker.msgId);
-      return { classFile, dbClassInfo, markerIds };
+      return { classFile, code: result && result.code, dbClassInfo, markerIds };
     },
 
     /**
@@ -111,6 +123,71 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
     __unresolvedSymbolsFor(className) {
       let unresolved = this.__compileFixture(className).dbClassInfo.unresolved || [];
       return unresolved.map(item => item.name);
+    },
+
+    /**
+     * Compiles a class with a single method.
+     * @param {String} body source code of the method body, the method has the parameter `src`
+     * @param {String} [manglePrivates] "off" (the default), "readable" or "unreadable"
+     * @returns {{code: String, dbClassInfo: Object, unresolved: String[], markerIds: String[]}} `unresolved` has
+     *  the names of the unresolved symbols
+     */
+    __compileBody(body, manglePrivates) {
+      let src = 'qx.Class.define("singleMethod", { members: { __priv() {}, main(src) { ' + body + " } } });";
+      let { code, dbClassInfo, markerIds } = this.__compileSource("singleMethod", src, "singleMethod.js", manglePrivates);
+      return { code, dbClassInfo, unresolved: (dbClassInfo.unresolved || []).map(item => item.name), markerIds };
+    },
+
+    /**
+     * Compiles a mixin with a method `foo(a)`, includes it in a class whose super class also has a method
+     * `foo`, and asserts that calling `foo("x")` calls the super class with the right object and arguments.
+     * The generated code uses the real class system.
+     * @param {String} body source code of the method body of the mixin; has to return the result of `this.base()`
+     * @param {String} manglePrivates "off", "readable" or "unreadable"
+     */
+    __assertMixinCallsBase(body, manglePrivates) {
+      let src = 'qx.Mixin.define("thisalias.MFoo", { members: { foo(a) { ' + body + " } } });";
+      let { code } = this.__compileSource("thisalias.MFoo", src, "MFoo.js", manglePrivates);
+      new Function("qx", code)(qx);
+      let Base = qx.Class.define(null, {
+        extend: qx.core.Object,
+        members: {
+          foo(...args) {
+            return { self: this, args };
+          }
+        }
+      });
+      let Foo = qx.Class.define(null, { extend: Base, include: qx.Mixin.getByName("thisalias.MFoo") });
+      let obj = new Foo();
+      let msg = manglePrivates + ": " + body;
+      let result;
+      try {
+        result = obj.foo("x");
+      } catch (ex) {
+        this.fail(msg + " => " + ex.message);
+      }
+      this.assertTrue(result.self === obj, msg + " => wrong `this`");
+      this.assertArrayEquals(["x"], result.args, msg);
+      obj.dispose();
+    },
+
+    /**
+     * Finds the calls which were generated for `this.base()`, `super.foo()` etc
+     * @param {String} code the generated code
+     * @returns {String[]} the calls in the order of the code
+     */
+    __getBaseCalls(code) {
+      const BASE_CALL = /(qx\.Mixin\.baseClassMethod\([^)]*\)|[\w.]+\.superclass\.prototype\.\w+|[\w.]+\.constructor)\.call\([^)]*\)/g;
+      return code.match(BASE_CALL) || [];
+    },
+
+    /**
+     * Returns the message ids which were found for the translation
+     * @param {Object} dbClassInfo
+     * @returns {String[]}
+     */
+    __getMsgIds(dbClassInfo) {
+      return (dbClassInfo.translations || []).map(entry => entry.msgid);
     },
 
     /**
@@ -176,6 +253,163 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
     // the AST and used to crash the scope analysis.
     "test array destructuring parameter with holes"() {
       this.__assertNoUnresolved("arrayDestructuringHole");
+    },
+
+    // Following the aliases of `this` used to loop forever on a cycle, so this test hangs if it fails
+    "test cyclic variable assignments do not hang the compiler"() {
+      for (let manglePrivates of ["off", "readable", "unreadable"]) {
+        for (let body of ["var a = b; var b = a; a.tr('hello');", "var a = a; a.tr('hello');", "var a = b, b = c, c = b; a.tr('hello');"]) {
+          let { dbClassInfo, unresolved } = this.__compileBody(body, manglePrivates);
+          this.assertArrayEquals([], this.__getMsgIds(dbClassInfo), body);
+          this.assertArrayEquals([], unresolved, body);
+        }
+
+        // Not a cycle: the inner and the outer `a` are different variables
+        let body = "var a = this; return function () { var b = a; return function () { var a = b; a.tr('hello'); }; };";
+        let { dbClassInfo } = this.__compileBody(body, manglePrivates);
+        this.assertArrayEquals(["hello"], this.__getMsgIds(dbClassInfo), body);
+      }
+    },
+
+    // The generated call looks up the base method with `this.constructor`, which has to be the `this` of the
+    // method and not the `this` of the function which contains the call.  Without Babel options the compiler
+    // generates ES5, so arrow functions become ordinary functions.
+    "test base call of a mixin in an inner function"() {
+      const BODIES = [
+        "return this.base(arguments, a);",
+        "var that = this, args = arguments; return (function () { return that.base(args, a); })();",
+        "var that = this, me = that; return [a].map(function (b) { return me.base(arguments, b); })[0];",
+        "return [a].map(b => this.base(arguments, b))[0];",
+        "return [a].map(b => super.foo(b))[0];",
+        "return [a].map(b => this.base.apply(this, [b]))[0];"
+      ];
+      for (let body of BODIES) {
+        for (let manglePrivates of ["off", "readable", "unreadable"]) {
+          this.assertFalse(this.__compileBody(body, manglePrivates).code.includes("=>"), "arrow functions should be compiled to ES5");
+          this.__assertMixinCallsBase(body, manglePrivates);
+        }
+      }
+    },
+
+    // A class definition in a method must not change how the calls after it are compiled
+    "test base call after a nested class definition"() {
+      const define = (type, name, body) =>
+        `qx.${type}.define('${name}', { extend: qx.core.Object, members: { foo(a) { ${body} return this.base(arguments, a); } } });`;
+      const CLASS_CALL = "thisalias.Outer.superclass.prototype.foo.call(this, a)";
+      const MIXIN_CALL = 'qx.Mixin.baseClassMethod(this.constructor, thisalias.Outer, "foo").call(this, a)';
+      const INNER_CLASS_CALL = CLASS_CALL.replace("Outer", "Inner");
+      const INNER_MIXIN_CALL = MIXIN_CALL.replace("Outer", "Inner");
+      const CASES = [
+        ["Mixin", define("Class", "thisalias.Inner", ""), [INNER_CLASS_CALL, MIXIN_CALL]],
+        ["Mixin", define("Bootstrap", "thisalias.Inner", ""), [INNER_CLASS_CALL, MIXIN_CALL]],
+        ["Class", define("Mixin", "thisalias.Inner", ""), [INNER_MIXIN_CALL, CLASS_CALL]],
+        // the compiler does not look into a configuration which is not an object literal
+        ["Mixin", "qx.Class.define('thisalias.Inner', a);", [MIXIN_CALL]],
+        ["Class", "qx.Mixin.define('thisalias.Inner', a);", [CLASS_CALL]]
+      ];
+      for (let [outerType, body, expected] of CASES) {
+        for (let manglePrivates of ["off", "readable", "unreadable"]) {
+          let { code } = this.__compileSource("thisalias.Outer", define(outerType, "thisalias.Outer", body), "Outer.js", manglePrivates);
+          this.assertArrayEquals(expected, this.__getBaseCalls(code), manglePrivates + ", in a " + outerType + ": " + body);
+        }
+      }
+
+      const MIXIN_BODIES = [
+        "qx.Class.define(null, { extend: qx.core.Object, members: { bar() { this.base(arguments); } } }); return this.base(arguments, a);",
+        "var config = { extend: qx.core.Object }; qx.Class.define(null, config); return this.base(arguments, a);"
+      ];
+      for (let body of MIXIN_BODIES) {
+        for (let manglePrivates of ["off", "readable", "unreadable"]) {
+          this.__assertMixinCallsBase(body, manglePrivates);
+        }
+      }
+    },
+
+    // `that` is the object of the outer class, wherever it is used in the inner class
+    "test alias of this in a nested class belongs to the outer class"() {
+      const BODY = "that.base(arguments, 1); that.tr('hello'); this.base(arguments, 2); return that.self(arguments);";
+      const OUTER_CALL = "thisalias.Outer.superclass.prototype.foo.call(that, 1)";
+      const CASES = [
+        ["members: { bar() { " + BODY + " } }", "thisalias.Inner.superclass.prototype.bar.call(this, 2)"],
+        ["members: { bar: function () { " + BODY + " } }", "thisalias.Inner.superclass.prototype.bar.call(this, 2)"],
+        ["statics: { bar() { " + BODY + " } }", "thisalias.Inner.superclass.prototype.bar.call(this, 2)"],
+        ["statics: { bar: function () { " + BODY + " } }", "thisalias.Inner.superclass.prototype.bar.call(this, 2)"],
+        ["construct() { " + BODY + " }", "thisalias.Base.constructor.call(this, 2)"],
+        ["construct: function () { " + BODY + " }", "thisalias.Base.constructor.call(this, 2)"]
+      ];
+      for (let [entry, innerCall] of CASES) {
+        let src =
+          "qx.Class.define('thisalias.Outer', { members: { foo() { var that = this; " +
+          `qx.Class.define('thisalias.Inner', { extend: thisalias.Base, ${entry} }); } } });`;
+        for (let manglePrivates of ["off", "readable", "unreadable"]) {
+          let { code, dbClassInfo } = this.__compileSource("thisalias.Outer", src, "Outer.js", manglePrivates);
+          let msg = manglePrivates + ": " + entry;
+          this.assertArrayEquals([OUTER_CALL, innerCall], this.__getBaseCalls(code), msg);
+          this.assertTrue(code.includes("return thisalias.Outer;"), msg + " => wrong class for that.self()");
+          this.assertArrayEquals(["hello"], this.__getMsgIds(dbClassInfo), msg);
+        }
+      }
+
+      const inner = entry => "var that = this; var Inner = qx.Class.define(null, { extend: qx.core.Object, " + entry + " });";
+      const MIXIN_BODIES = [
+        inner("members: { bar(b) { return that.base(arguments, b); } }") + " return new Inner().bar(a);",
+        inner("members: { bar: function (b) { return that.base(arguments, b); } }") + " return new Inner().bar(a);",
+        inner("statics: { bar(b) { return that.base(arguments, b); } }") + " return Inner.bar(a);",
+        "var result; " + inner("construct(b) { this.base(arguments); result = that.base(arguments, b); }") + " new Inner(a); return result;"
+      ];
+      for (let body of MIXIN_BODIES) {
+        for (let manglePrivates of ["off", "readable", "unreadable"]) {
+          this.__assertMixinCallsBase(body, manglePrivates);
+        }
+      }
+    },
+
+    // Neither a parameter of the inner class nor a variable outside of all classes is known to be the object
+    // of a class, so there is no base method which could be called
+    "test unknown object in a nested class is not taken for an alias of this"() {
+      const BODY = "that.base(arguments, 1); return that.self(arguments);";
+      const outer = body => "qx.Class.define('thisalias.Outer', { extend: thisalias.Base, members: { foo() { " + body + " } } });";
+      const inner = entry =>
+        outer(`var that = this; qx.Class.define('thisalias.Inner', { extend: thisalias.Base, members: { ${entry} } });`);
+      const SOURCES = [
+        inner("bar(that) { " + BODY + " }"),
+        inner("bar: function (that) { " + BODY + " }"),
+        inner("bar(x) { var that = x.y; return function () { " + BODY + " }; }"),
+        "var that = this; " + outer(BODY),
+        "var that = this; " + outer("").replace("foo() {", "foo: function () { " + BODY)
+      ];
+      for (let src of SOURCES) {
+        for (let manglePrivates of ["off", "readable", "unreadable"]) {
+          let { code } = this.__compileSource("thisalias.Outer", src, "Outer.js", manglePrivates);
+          this.assertArrayEquals([], this.__getBaseCalls(code), manglePrivates + ": " + src);
+          this.assertTrue(code.includes("that.base(arguments, 1);"), manglePrivates + ": " + src + " => " + code);
+          this.assertTrue(code.includes("return that.self(arguments);"), manglePrivates + ": " + src + " => " + code);
+        }
+      }
+    },
+
+    // The compiler replaces `this.self()` with the name of the class.  It crashed when the class has no name or
+    // no package, and also on `this.base()` outside of a class
+    "test self and base without a class name"() {
+      const CASES = [
+        ["qx.Class.define(null, { members: { foo() { return this.self(arguments); } } });", "return this.self(arguments);"],
+        ["qx.Class.define('thisalias', { members: { foo() { return this.self(arguments); } } });", "return thisalias;"],
+        ["this.base(arguments); qx.Class.define('thisalias', {});", "this.base(arguments);"]
+      ];
+      for (let [src, expected] of CASES) {
+        for (let manglePrivates of ["off", "readable", "unreadable"]) {
+          let { code } = this.__compileSource("thisalias", src, "thisalias.js", manglePrivates);
+          this.assertTrue(code.includes(expected), manglePrivates + ": " + src + " => " + code);
+        }
+      }
+    },
+
+    // Within one class a parameter of the same name usually has the same value, eg `(function (that) { ... })(this)`
+    "test alias of this which is passed to an inner function"() {
+      let body = "var that = this, args = arguments; return (function (that) { return that.base(args, a); })(this);";
+      for (let manglePrivates of ["off", "readable", "unreadable"]) {
+        this.__assertMixinCallsBase(body, manglePrivates);
+      }
     },
 
     // A spread in theme `aliases` / `meta` cannot be evaluated at compile time; it used to

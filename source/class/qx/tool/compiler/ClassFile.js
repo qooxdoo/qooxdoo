@@ -100,14 +100,18 @@ function isCollapsibleLiteral(node) {
 
 /**
  * Helper method that expands a dotted string into MemberExpression
+ *
+ * A leading `this` has to be a `ThisExpression`; Babel does not recognise an `Identifier` with that name
+ * when it replaces the `this` of arrow functions for ES5
+ *
  * @param str
  * @returns {*}
  */
 function expandMemberExpression(str) {
   var segs = str.split(".");
-  var expr = types.memberExpression(types.identifier(segs[0]), types.identifier(segs[1]));
+  var expr = segs[0] === "this" ? types.thisExpression() : types.identifier(segs[0]);
 
-  for (var i = 2; i < segs.length; i++) {
+  for (var i = 1; i < segs.length; i++) {
     expr = types.memberExpression(expr, types.identifier(segs[i]));
   }
   return expr;
@@ -240,7 +244,8 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
     this.__scope = {
       parent: null,
       vars: {},
-      unresolved: {}
+      unresolved: {},
+      classMeta: null
     };
 
     this.__externals = [];
@@ -291,7 +296,6 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
      */
     __dbClassInfo: null,
     __hasDefer: null,
-    __definingType: null,
     __sourceFilename: null,
     __globalSymbols: null,
     __privates: null,
@@ -701,19 +705,52 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
         return jsdoc;
       }
 
+      /**
+       * Finds out whether a variable is an alias of `this`; this is a really simplistic implementation
+       * because static code path analysis is way out of scope for the compiler, so we're
+       * only trying to handle code like:
+       *    ```
+       *    var that = this, args = arguments;
+       *    (function() { that.base(args); })();
+       *    ```
+       *
+       * @param name {String} the name of the variable
+       * @return {Object|null} null if it is not an alias, otherwise a map with `classMeta`, the meta data of the
+       *  class to which `this` belongs.  In a nested class this can be the outer class; `classMeta` is null if
+       *  the class is not known
+       */
+      function findThisAlias(name) {
+        let redeclared = false;
+        for (let scope = t.__scope; scope; scope = scope.parent) {
+          // Variables can be assigned to each other, eg `var a = b; var b = a;`.  The names are only unique
+          // within one scope
+          let visited = new Set();
+          while (typeof scope.vars[name] == "string" && !visited.has(name)) {
+            visited.add(name);
+            name = scope.vars[name];
+            if (name === "this") {
+              // A variable with the same name but another value, eg a parameter, can hide the alias.  Within one
+              // class it usually is the same object, eg `(function (that) { that.base(args); })(this)`, but
+              // in a nested class it is not
+              let isKnown = scope.classMeta === t.__classMeta || !redeclared;
+              return { classMeta: isKnown ? scope.classMeta : null };
+            }
+          }
+          if (scope.vars[name] !== undefined) {
+            redeclared = true;
+          }
+        }
+        return null;
+      }
+
       function enterFunction(path, node, idNode) {
         node = node || path.node;
         idNode = idNode || node.id || null;
 
-        let isClassMember =
-          t.__classMeta &&
-          t.__classMeta._topLevel &&
-          t.__classMeta._topLevel.keyName == "members" &&
-          path.parentPath.parentPath.parentPath == t.__classMeta._topLevel.path;
         if (idNode) {
           t.addDeclaration(idNode.name);
         }
-        t.pushScope(idNode ? idNode.name : null, node, isClassMember);
+        t.pushScope(idNode ? idNode.name : null, node);
 
         function addDecl(param) {
           if (param.type == "AssignmentPattern") {
@@ -1717,43 +1754,22 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
               let name = collapseMemberExpression(path.node.callee);
               let thisAlias = null;
 
-              // Try and translate aliases for "this"; this is a really simplistic implementation
-              //  because static code path analysis is way out of scope for the compiler, so we're
-              //  only trying to handle code like:
-              //    ```
-              //    var that = this, args = arguments;
-              //    (function() { that.base(args); })();
-              //    ```
+              // The class to which `this` belongs
+              let thisClassMeta = t.__classMeta;
+
+              // Try and translate aliases for "this"
               if (path.node.callee.object?.type == "Identifier") {
                 let originalAlias = path.node.callee.object.name;
-                let alias = originalAlias;
-                let aliasIsThis = false;
-                for (let scope = t.__scope; scope; scope = scope.parent) {
-                  while (!aliasIsThis) {
-                    let tmp = scope.vars[alias];
-                    if (tmp === "this") {
-                      aliasIsThis = true;
-                      break;
-                    }
-                    if (typeof tmp == "string") {
-                      alias = tmp;
-                    } else {
-                      break;
-                    }
-                  }
-                  if (aliasIsThis || scope.isClassMember) {
-                    break;
-                  }
-                }
-                if (aliasIsThis) {
+                let alias = findThisAlias(originalAlias);
+                if (alias) {
                   name = "this" + name.substring(originalAlias.length);
                   thisAlias = originalAlias;
+                  thisClassMeta = alias.classMeta;
                 }
               }
 
               // Class definition?  EG `qx.Class.define(...`
               if (TYPE[name]) {
-                t.__definingType = name.match(/\.([a-zA-Z]+)\./)[1];
                 let node = path.node;
                 let className = node.arguments[0].value;
                 let classDef = node.arguments[1];
@@ -1774,7 +1790,7 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
 
                 let meta = makeMeta("clazz", null, path.parent);
                 t.__classMeta.type = TYPE[name];
-                if (t.__definingType == "Class" || t.__definingType == "Bootstrap") {
+                if (t.__classMeta.type == "class") {
                   let typeProp = classDef.properties.find(prop => prop.key.type == "Identifier" && prop.key.value == "type");
 
                   if (typeProp) {
@@ -1860,28 +1876,29 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
 
                 path.skip();
                 path.traverse(VISITOR);
-              } else if (name == "this.base" || (es6ClassDeclarations == 0 && (name == "super" || name.startsWith("super.")))) {
+              } else if (
+                thisClassMeta &&
+                (name == "this.base" || (es6ClassDeclarations == 0 && (name == "super" || name.startsWith("super."))))
+              ) {
                 let expr;
 
                 // For mixins, there is never a valid time to call this.base() in the constructor; but it is
                 //  OK in methods - but we have to refer to superclass.methodName directly.  For ordinary
                 //  classes, we need to use constructor.methodName.base.
-                if (t.__definingType == "Mixin") {
+                if (thisClassMeta.type == "mixin") {
                   expr = types.callExpression(expandMemberExpression("qx.Mixin.baseClassMethod"), [
-                    expandMemberExpression("this.constructor"),
-                    types.identifier(t.__classMeta.className),
-                    types.stringLiteral(t.__classMeta.functionName)
+                    expandMemberExpression((thisAlias || "this") + ".constructor"),
+                    types.identifier(thisClassMeta.className),
+                    types.stringLiteral(thisClassMeta.functionName)
                   ]);
 
                   expr = types.memberExpression(expr, types.identifier("call"));
-                } else if (t.__classMeta.functionName == "$$constructor") {
-                  expr = expandMemberExpression(t.__classMeta.superClass + ".constructor.call");
-                } else if (t.__classMeta.className) {
-                  expr = expandMemberExpression(
-                    t.__classMeta.className + ".superclass" + ".prototype." + t.__classMeta.functionName + ".call"
-                  );
+                } else if (thisClassMeta.functionName == "$$constructor") {
+                  expr = expandMemberExpression(thisClassMeta.superClass + ".constructor.call");
+                } else if (thisClassMeta.className) {
+                  expr = expandMemberExpression(thisClassMeta.className + ".superclass.prototype." + thisClassMeta.functionName + ".call");
                 } else {
-                  expr = expandMemberExpression(t.__classMeta.superClass + ".prototype." + t.__classMeta.functionName + ".call");
+                  expr = expandMemberExpression(thisClassMeta.superClass + ".prototype." + thisClassMeta.functionName + ".call");
                 }
                 let thisArgument = thisAlias ? types.identifier(thisAlias) : types.thisExpression();
                 if (name.startsWith("super")) {
@@ -1895,12 +1912,12 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
                 let methodName = name == "this.base.apply" ? "apply" : "call";
 
                 let expr;
-                if (t.__definingType == "Mixin") {
-                  expr = expandMemberExpression("this.constructor.superclass.prototype." + t.__classMeta.functionName + ".call");
-                } else if (t.__classMeta.functionName == "$$constructor") {
-                  expr = expandMemberExpression(t.__classMeta.superClass + ".constructor." + methodName);
+                if (thisClassMeta.type == "mixin") {
+                  expr = expandMemberExpression("this.constructor.superclass.prototype." + thisClassMeta.functionName + ".call");
+                } else if (thisClassMeta.functionName == "$$constructor") {
+                  expr = expandMemberExpression(thisClassMeta.superClass + ".constructor." + methodName);
                 } else {
-                  expr = expandMemberExpression(t.__className + ".prototype." + t.__classMeta.functionName + ".base." + methodName);
+                  expr = expandMemberExpression(t.__className + ".prototype." + thisClassMeta.functionName + ".base." + methodName);
                 }
 
                 // Original call to this.base.apply would have included arguments in the first element of the array
@@ -1918,8 +1935,8 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
                 let callExpr = types.callExpression(expr, [path.node.arguments[0], exprUnshift]);
 
                 path.replaceWith(callExpr);
-              } else if (name == "this.self") {
-                let expr = expandMemberExpression(t.__classMeta.className);
+              } else if (name == "this.self" && thisClassMeta?.className) {
+                let expr = expandMemberExpression(thisClassMeta.className);
                 path.replaceWith(expr);
               } else if (
                 name == "this.tr" ||
@@ -2239,14 +2256,15 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
     /**
      * Pushes a new scope on the stack
      */
-    pushScope(functionName, node, isClassMember) {
+    pushScope(functionName, node) {
       this.__scope = {
         functionName: functionName,
         parent: this.__scope,
         loc: node.loc,
         vars: {},
         unresolved: {},
-        isClassMember: Boolean(isClassMember)
+        // the class which contains the function, for nested classes this is the inner class
+        classMeta: this.__classMeta
       };
     },
 
