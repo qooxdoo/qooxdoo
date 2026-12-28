@@ -17,6 +17,8 @@
 qx.Class.define("qx.test.bom.WindowRegistry", {
   extend: qx.dev.unit.TestCase,
 
+  include: [qx.dev.unit.MMock],
+
   members: {
     __iframe: null,
     __win: null,
@@ -28,6 +30,7 @@ qx.Class.define("qx.test.bom.WindowRegistry", {
     },
 
     tearDown() {
+      this.getSandbox().restore();
       qx.bom.Stylesheet.removeDocument(this.__win.document);
       qx.bom.WindowRegistry.remove(this.__win);
       this.__iframe.remove();
@@ -67,6 +70,68 @@ qx.Class.define("qx.test.bom.WindowRegistry", {
         this.assertEquals(1, timeouts);
         this.assertEquals(3, intervals);
       });
+    },
+
+    /** Checks that timers keep their time if they move to another window again and again. */
+    testMovedTimers() {
+      const Registry = qx.bom.WindowRegistry;
+      const switchWindow = this.__stubTimerWindow();
+      let timeouts = 0;
+      let intervals = 0;
+      Registry.setTimeout(() => timeouts++, 100);
+      const interval = Registry.setInterval(() => intervals++, 100);
+      const switching = window.setInterval(switchWindow, 20);
+      this.wait(550, () => {
+        window.clearInterval(switching);
+        Registry.clearTimer(interval);
+        this.assertEquals(1, timeouts);
+        this.assertTrue(intervals >= 3 && intervals <= 5, `${intervals} intervals`);
+      });
+    },
+
+    /** Checks that an interval goes on after it has been moved, and can be stopped by its function. */
+    testMovedIntervalGoesOn() {
+      const Registry = qx.bom.WindowRegistry;
+      const switchWindow = this.__stubTimerWindow();
+      let intervals = 0;
+      const interval = Registry.setInterval(() => {
+        if (++intervals === 3) {
+          Registry.clearTimer(interval);
+        }
+      }, 40);
+      window.setTimeout(switchWindow, 20);
+      this.wait(400, () => this.assertEquals(3, intervals));
+    },
+
+    /** Checks that an animation frame is not lost if its window is hidden or closed before. */
+    testMovedAnimationFrame() {
+      const switchWindow = this.__stubTimerWindow();
+      switchWindow();
+      // This is what happens in a window which is hidden or closed
+      this.__win.requestAnimationFrame = () => 1;
+      const times = [];
+      qx.bom.AnimationFrame.request(time => times.push(time));
+      switchWindow();
+      this.wait(200, () => {
+        this.assertEquals(1, times.length);
+        this.assertTrue(Math.abs(Date.now() - times[0]) < 5000);
+      });
+    },
+
+    /**
+     * Adds the secondary window. The timers run in the main window at first.
+     *
+     * @return {Function} moves the timers to the other window
+     */
+    __stubTimerWindow() {
+      const Registry = qx.bom.WindowRegistry;
+      let current = window;
+      this.stub(Registry, "getTimerWindow").callsFake(() => current);
+      Registry.add(this.__win);
+      return () => {
+        current = current === window ? this.__win : window;
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
     },
 
     testStylesheets() {

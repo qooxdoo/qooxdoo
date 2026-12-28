@@ -20,7 +20,7 @@
  * `document` for events) passes a callback to {@link #observe}, instead of using
  * the global `document` directly.
  *
- * The class also provides timers. Browsers slow down the timers of a hidden
+ * The class also provides timers and animation frames. Browsers slow down the timers of a hidden
  * page. When the main window is hidden, but a secondary window is not, these
  * timers run in the visible window, so that the visible part of the application
  * stays responsive.
@@ -34,9 +34,12 @@ qx.Bootstrap.define("qx.bom.WindowRegistry", {
     __observers: new Map(),
 
     /**
-     * @type {Map<Integer, {win: Window, nativeId: Integer, callback: Function, delay: Integer, repeat: Boolean, start: Integer}>}
+     * @type {Map<Integer, {win: Window, nativeId: Integer, callback: Function, delay: Integer, repeat: Boolean, due: Integer}>}
      */
     __timers: new Map(),
+
+    /** @type {Set<{win: Window, nativeId: Integer, callback: Function}>} requested animation frames */
+    __frames: new Set(),
 
     /** @type {Integer} last ID which was given to an observer or a timer */
     __lastId: 0,
@@ -198,6 +201,35 @@ qx.Bootstrap.define("qx.bom.WindowRegistry", {
     },
 
     /**
+     * Like `window.requestAnimationFrame`, but runs in the window
+     * {@link #getTimerWindow}. If this window is hidden or closed before the
+     * frame, the function is called by another window.
+     *
+     * @param callback {Function} function to call. Its argument is the time as in
+     *   the main window, or `undefined` if another window calls it, because the
+     *   time of each window has a different origin
+     * @return {Integer} ID of the request in the main window, or an ID which is
+     *   only valid here
+     */
+    requestAnimationFrame(callback) {
+      const frame = { win: null, nativeId: null, callback };
+      this.__frames.add(frame);
+      this.__startFrame(frame);
+      return frame.nativeId;
+    },
+
+    /**
+     * @param frame {Map} entry of `__frames`
+     */
+    __startFrame(frame) {
+      const win = (frame.win = this.getTimerWindow());
+      frame.nativeId = win.requestAnimationFrame(time => {
+        this.__frames.delete(frame);
+        frame.callback(win === window ? time : undefined);
+      });
+    },
+
+    /**
      * @param callback {Function} function to call
      * @param delay {Integer} time in milliseconds
      * @param repeat {Boolean} whether to call the function repeatedly
@@ -205,7 +237,7 @@ qx.Bootstrap.define("qx.bom.WindowRegistry", {
      */
     __addTimer(callback, delay, repeat) {
       const id = ++this.__lastId;
-      const timer = { win: null, nativeId: null, delay, repeat, start: 0, callback };
+      const timer = { win: null, nativeId: null, delay, repeat, due: 0, callback };
       if (!repeat) {
         timer.callback = () => {
           this.__timers.delete(id);
@@ -219,40 +251,53 @@ qx.Bootstrap.define("qx.bom.WindowRegistry", {
 
     /**
      * @param timer {Map} entry of `__timers`
-     * @param delay {Integer} time in milliseconds
+     * @param wait {Integer} time until the next call in milliseconds. For a
+     *   repeating timer which was moved, it is shorter than the interval
      */
-    __startTimer(timer, delay) {
+    __startTimer(timer, wait) {
       timer.win = this.getTimerWindow();
-      timer.start = Date.now();
-      timer.nativeId = timer.repeat
-        ? timer.win.setInterval(timer.callback, delay)
-        : timer.win.setTimeout(timer.callback, delay);
+      timer.due = Date.now() + wait;
+      if (!timer.repeat) {
+        timer.nativeId = timer.win.setTimeout(timer.callback, wait);
+      } else if (wait < timer.delay) {
+        timer.nativeId = timer.win.setTimeout(() => {
+          // first, because the function may stop the timer
+          this.__startTimer(timer, timer.delay);
+          timer.callback();
+        }, wait);
+      } else {
+        timer.nativeId = timer.win.setInterval(() => {
+          timer.due = Date.now() + timer.delay;
+          timer.callback();
+        }, wait);
+      }
     },
 
     /**
      * @param timer {Map} entry of `__timers`
      */
     __stopTimer(timer) {
-      if (timer.repeat) {
-        timer.win.clearInterval(timer.nativeId);
-      } else {
-        timer.win.clearTimeout(timer.nativeId);
-      }
+      // This also stops intervals, which share their IDs with timeouts
+      timer.win.clearTimeout(timer.nativeId);
     },
 
     /**
-     * Moves the running timers to the current timer window. The timers of a
-     * window end when it is closed, so this also keeps them alive.
+     * Moves the running timers and the requested animation frames to the current
+     * timer window. Those of a window end when it is closed, so this also keeps
+     * them alive. The timers keep the time of their next call.
      */
     __moveTimers() {
       const target = this.getTimerWindow();
       for (const timer of this.__timers.values()) {
         if (timer.win !== target) {
           this.__stopTimer(timer);
-          this.__startTimer(
-            timer,
-            timer.repeat ? timer.delay : Math.max(0, timer.start + timer.delay - Date.now())
-          );
+          this.__startTimer(timer, Math.max(0, timer.due - Date.now()));
+        }
+      }
+      for (const frame of this.__frames) {
+        if (frame.win !== target) {
+          frame.win.cancelAnimationFrame(frame.nativeId);
+          this.__startFrame(frame);
         }
       }
     }

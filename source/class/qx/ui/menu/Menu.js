@@ -232,11 +232,15 @@ qx.Class.define("qx.ui.menu.Menu", {
     __connectedRoot: null,
 
     /**
-     * Listens on the root which contains the menu, and creates the blocker for it.
+     * Listens on the root to which the menu belongs, and creates the blocker for it.
+     * Does nothing if this has been done for the same root.
      */
     __connectToRoot() {
+      const root = this.getApplicationRoot();
+      if (root === this.__connectedRoot) {
+        return;
+      }
       this.__disconnectFromRoot();
-      const root = this.getLayoutParent();
       root.addListener("resize", this._onResize, this);
       this.__connectedRoot = root;
       this._blocker = new qx.ui.core.Blocker(root).set({
@@ -259,7 +263,7 @@ qx.Class.define("qx.ui.menu.Menu", {
     // overridden
     setLayoutParent(parent) {
       super.setLayoutParent(parent);
-      if (this.__connectedRoot && parent && parent !== this.__connectedRoot) {
+      if (this.__connectedRoot && parent) {
         this.__connectToRoot();
       }
     },
@@ -391,6 +395,9 @@ qx.Class.define("qx.ui.menu.Menu", {
       var mgr = qx.ui.menu.Manager.getInstance();
 
       if (value === "visible") {
+        // A container of the menu may have been moved to another window
+        this.__connectToRoot();
+
         // Register to manager (zIndex handling etc.)
         mgr.add(this);
 
