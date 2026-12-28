@@ -290,12 +290,12 @@ test("Dependencies and environment settings", async t => {
 
   await t.test("aliased this - TestThat1", async () => {
     const src = await readFile("test-deps/transpiled/testapp/TestThat1.js", "utf8");
-    assert.ok(src.match(/testapp\.TestThat1\.superclass\.prototype\.toHashCode\.call\(other\)/), "Aliased this");
+    assert.ok(src.match(/testapp\.TestThat1\.superclass\.prototype\)\.toHashCode\.call\(other\)/), "Aliased this");
   });
 
   await t.test("aliased this - TestThat2", async () => {
     const src = await readFile("test-deps/transpiled/testapp/TestThat2.js", "utf8");
-    assert.ok(src.match(/testapp\.TestThat2\.superclass\.prototype\.toHashCode\.call\(other\)/), "Aliased this");
+    assert.ok(src.match(/testapp\.TestThat2\.superclass\.prototype\)\.toHashCode\.call\(other\)/), "Aliased this");
   });
 
   await t.test("index.html generation", async () => {
