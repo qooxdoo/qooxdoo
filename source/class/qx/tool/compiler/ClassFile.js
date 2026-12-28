@@ -2051,7 +2051,11 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
                   }
                 }
 
+                // `super` in this definition has to be translated, even if it is inside of an ES6 class
+                const outerClassDeclarations = es6ClassDeclarations;
+                es6ClassDeclarations = 0;
                 path.traverse(CLASS_DEF_VISITOR, { classDefPath: path });
+                es6ClassDeclarations = outerClassDeclarations;
                 t.__popMeta(className);
               } else if (name == "qx.core.Environment.add") {
                 let arg = path.node.arguments[0];

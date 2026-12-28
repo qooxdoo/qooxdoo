@@ -405,6 +405,43 @@ class Decorator extends qx.dev.unit.TestCase {
     this.assertIdentical(WithBlock, found);
   }
 
+  testSuperInDefinitionsInsideOfMethods() {
+    ["MNested", "NestedBase", "Nested"].forEach(name => this._name(name));
+    qx.Mixin.define("qx.test.deco.MNested", {
+      members: {
+        hello() {
+          return "mixin+" + super.hello();
+        }
+      }
+    });
+    const NestedBase = qx.Class.define("qx.test.deco.NestedBase", {
+      extend: qx.core.Object,
+      construct(arg) {
+        super();
+        this.arg = arg;
+      },
+      members: {
+        hello() {
+          return "base";
+        }
+      }
+    });
+    const Nested = qx.Class.define("qx.test.deco.Nested", {
+      extend: NestedBase,
+      construct() {
+        super("fromNested");
+      },
+      members: {
+        hello() {
+          return "nested+" + super.hello();
+        }
+      }
+    });
+    qx.Class.patch(Nested, qx.test.deco.MNested);
+    this.assertEquals("fromNested", new Nested().arg);
+    this.assertEquals("mixin+nested+base", new Nested().hello());
+  }
+
   testNamespace() {
     const name = this._name("WithNamespace");
     const namespace = name.substring(0, name.lastIndexOf("."));

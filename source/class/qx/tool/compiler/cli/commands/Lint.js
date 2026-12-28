@@ -25,6 +25,9 @@ qx.Class.define("qx.tool.compiler.cli.commands.Lint", {
   extend: qx.tool.compiler.cli.Command,
 
   statics: {
+    /** {String} pattern for the names of the decorators, for the ESLint rule `new-cap` */
+    DECORATOR_NAMES: "^qx\\.decorator\\.",
+
     async createCliCommand(clazz = this) {
       let cmd = await qx.tool.compiler.cli.Command.createCliCommand(clazz);
       cmd.set({
@@ -310,6 +313,10 @@ qx.Class.define("qx.tool.compiler.cli.commands.Lint", {
      */
     async __processFlatConfig(flatConfigInput, helperFilePath, config) {
       let flatConfig = [];
+
+      // The rules for ES6 classes are added once, after the first shared configuration, so that the project's
+      // own rules take precedence
+      let nativeClassItem = flatConfigInput.find(item => item.requires) || flatConfigInput.find(item => !item.ignores);
       for (let configItem of flatConfigInput) {
         // Handle both extends and requires (support both legacy and flat config syntax)
         if (configItem.requires) {
@@ -326,8 +333,8 @@ qx.Class.define("qx.tool.compiler.cli.commands.Lint", {
             }
           }
         }
-        if (configItem.requires || !configItem.ignores) {
-          flatConfig.push(this.__getNativeClassConfig());
+        if (configItem === nativeClassItem) {
+          flatConfig.push(this.__getNativeClassRules());
         }
 
         // Create processed config without extends/requires
@@ -363,6 +370,8 @@ qx.Class.define("qx.tool.compiler.cli.commands.Lint", {
         flatConfig.push(processedConfig);
       }
 
+      flatConfig = [this.__getNativeClassDefaults(), ...flatConfig.map(item => this.__allowDecoratorNames(item))];
+
       // Ensure we have ignores if none were provided
       let hasIgnores = flatConfig.some(config => config.ignores);
       if (!hasIgnores) {
@@ -381,11 +390,48 @@ qx.Class.define("qx.tool.compiler.cli.commands.Lint", {
     },
 
     /**
-     * Returns the ESLint configuration for ES6 classes with the decorator `@qx.decorator.Class`
+     * Returns what has to come before all other items of the configuration: `new-cap` stays switched off, but if
+     * a later item switches it on without options, ESLint uses the options given here
      *
      * @return {Object} item of a flat configuration
      */
-    __getNativeClassConfig() {
+    __getNativeClassDefaults() {
+      return {
+        rules: {
+          "new-cap": ["off", { capIsNewExceptionPattern: this.constructor.DECORATOR_NAMES }]
+        }
+      };
+    },
+
+    /**
+     * Allows the decorators, which are functions with capitalized names, if an item of the configuration has
+     * its own options for the rule `new-cap`. Does not change whether the rule is switched on.
+     *
+     * @param {Object} configItem item of a flat configuration, which is not modified
+     * @return {Object} item of a flat configuration
+     */
+    __allowDecoratorNames(configItem) {
+      const rule = configItem.rules?.["new-cap"];
+      if (!Array.isArray(rule) || !rule[1]) {
+        return configItem;
+      }
+      const [severity, options] = rule;
+      const decoratorNames = this.constructor.DECORATOR_NAMES;
+      const pattern = options.capIsNewExceptionPattern;
+      const capIsNewExceptionPattern = pattern ? `(?:${pattern})|(?:${decoratorNames})` : decoratorNames;
+      return {
+        ...configItem,
+        rules: { ...configItem.rules, "new-cap": [severity, { ...options, capIsNewExceptionPattern }] }
+      };
+    },
+
+    /**
+     * Returns the rules for ES6 classes with the decorator `@qx.decorator.Class`. ESLint accepts the plugin
+     * only once in a configuration.
+     *
+     * @return {Object} item of a flat configuration
+     */
+    __getNativeClassRules() {
       return {
         plugins: {
           "qx-native-class": {
@@ -414,9 +460,6 @@ qx.Class.define("qx.tool.compiler.cli.commands.Lint", {
 
         rules: {
           "qx-native-class/uses-class": "error",
-          // Decorators are functions with capitalized names
-          "new-cap": ["error", { capIsNewExceptionPattern: "^qx\\.decorator\\." }],
-
           // Not checked for the members of `qx.Class.define` either
           "class-methods-use-this": "off"
         }

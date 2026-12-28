@@ -9,7 +9,8 @@
 
 ## Fixes
 
-
+- The compiler translates `super` in a call of `qx.Class.define` or `qx.Mixin.define` inside of
+  a method of an ES6 class.
 
 # 8.0.0-beta.4
 
