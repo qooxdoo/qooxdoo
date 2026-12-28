@@ -14,15 +14,15 @@
 ************************************************************************ */
 
 /**
- * Tests of {@link qx.decorator}. This class is itself an ES6 class, so it also tests that the
+ * Tests of {@link qx.define}. This class is itself an ES6 class, so it also tests that the
  * compiler accepts a file without a call to `qx.Class.define`.
  *
  * @ignore(qx.test.deco.*)
  */
-@qx.decorator.Class({
+@qx.define.Class({
   include: [qx.dev.unit.MRequirements]
 })
-class Decorator extends qx.dev.unit.TestCase {
+class Define extends qx.dev.unit.TestCase {
   /** @type {String[]} names of the classes which a test has defined */
   #defined = [];
 
@@ -64,12 +64,12 @@ class Decorator extends qx.dev.unit.TestCase {
       }
     });
 
-    @qx.decorator.Class({
+    @qx.define.Class({
       name: this._name("Base"),
       include: MGreet,
       events: { saved: "qx.event.type.Data" }
     })
-    @qx.decorator.Anno("class anno")
+    @qx.define.Anno("class anno")
     class Base extends qx.core.Object {
       static #count = 0;
       static label = "label";
@@ -77,11 +77,11 @@ class Decorator extends qx.dev.unit.TestCase {
       #saves = 0;
       sizes = [];
 
-      @qx.decorator.Property({ init: 1, check: "Integer", event: "changeSize", apply: "_applySize" })
+      @qx.define.Property({ init: 1, check: "Integer", event: "changeSize", apply: "_applySize" })
       accessor size;
 
-      @qx.decorator.Property({ initFunction: () => [1, 2], apply: "_applyItems" })
-      @qx.decorator.Anno("property anno")
+      @qx.define.Property({ initFunction: () => [1, 2], apply: "_applyItems" })
+      @qx.define.Anno("property anno")
       accessor items;
 
       constructor(arg) {
@@ -94,7 +94,7 @@ class Decorator extends qx.dev.unit.TestCase {
         return Base.#count;
       }
 
-      @qx.decorator.Anno("a", "b")
+      @qx.define.Anno("a", "b")
       name() {
         return "base";
       }
@@ -103,14 +103,14 @@ class Decorator extends qx.dev.unit.TestCase {
         this.fireDataEvent("saved", ++this.#saves);
       }
 
-      @qx.decorator.Object()
+      @qx.define.Object()
       child() {
         const child = new qx.core.Object();
         child.creator = this;
         return child;
       }
 
-      @qx.decorator.Object("other-child")
+      @qx.define.Object("other-child")
       other() {
         return new qx.core.Object();
       }
@@ -167,9 +167,9 @@ class Decorator extends qx.dev.unit.TestCase {
   testPropertyNeedsAccessor() {
     this.assertException(
       () => {
-        @qx.decorator.Class({ name: this._name("Field") })
+        @qx.define.Class({ name: this._name("Field") })
         class Field extends qx.core.Object {
-          @qx.decorator.Property({ init: 1 })
+          @qx.define.Property({ init: 1 })
           size;
         }
         return Field;
@@ -248,12 +248,12 @@ class Decorator extends qx.dev.unit.TestCase {
 
   testSubclass() {
     const Base = this._defineBase();
-    @qx.decorator.Class({
+    @qx.define.Class({
       name: this._name("Sub"),
       events: { closed: "qx.event.type.Event" }
     })
     class Sub extends Base {
-      @qx.decorator.Property({ refine: true, init: 9 })
+      @qx.define.Property({ refine: true, init: 9 })
       accessor size;
 
       name() {
@@ -295,7 +295,7 @@ class Decorator extends qx.dev.unit.TestCase {
     this.require(["qx.debug"]);
     const IName = qx.Interface.define(this._name("IName"), { members: { getLabel() {} } });
 
-    @qx.decorator.Class({ name: this._name("Good"), implement: IName })
+    @qx.define.Class({ name: this._name("Good"), implement: IName })
     class Good extends qx.core.Object {
       getLabel() {
         return "x";
@@ -306,7 +306,7 @@ class Decorator extends qx.dev.unit.TestCase {
 
     this.assertException(
       () => {
-        @qx.decorator.Class({ name: this._name("Bad"), implement: [IName] })
+        @qx.define.Class({ name: this._name("Bad"), implement: [IName] })
         class Bad extends qx.core.Object {}
         return Bad;
       },
@@ -316,19 +316,19 @@ class Decorator extends qx.dev.unit.TestCase {
   }
 
   testClassTypes() {
-    @qx.decorator.Class({ name: this._name("Single"), type: "singleton" })
+    @qx.define.Class({ name: this._name("Single"), type: "singleton" })
     class Single extends qx.core.Object {}
     this.assertIdentical(Single.getInstance(), Single.getInstance());
     this.assertException(() => new Single(), Error, /singleton/);
 
-    @qx.decorator.Class({ name: this._name("Abstract"), type: "abstract" })
+    @qx.define.Class({ name: this._name("Abstract"), type: "abstract" })
     class Abstract extends qx.core.Object {}
-    @qx.decorator.Class({ name: this._name("Concrete") })
+    @qx.define.Class({ name: this._name("Concrete") })
     class Concrete extends Abstract {}
     this.assertException(() => new Abstract(), Error, /abstract/);
     this.assertInstance(new Concrete(), Abstract);
 
-    @qx.decorator.Class({ name: this._name("Util"), type: "static" })
+    @qx.define.Class({ name: this._name("Util"), type: "static" })
     class Util {
       static twice(value) {
         return 2 * value;
@@ -351,18 +351,18 @@ class Decorator extends qx.dev.unit.TestCase {
 
     this.assertException(
       () => {
-        @qx.decorator.Class({ name: this._name("Orphan") })
+        @qx.define.Class({ name: this._name("Orphan") })
         class Orphan extends Helper {}
         return Orphan;
       },
       Error,
-      /Add the decorator @qx.decorator.Class/
+      /Add the decorator @qx.define.Class/
     );
   }
 
   testNameFromFile() {
-    this.assertEquals("qx.test.Decorator", this.classname);
-    this.assertIdentical(this.constructor, qx.Class.getByName("qx.test.Decorator"));
+    this.assertEquals("qx.test.Define", this.classname);
+    this.assertIdentical(this.constructor, qx.Class.getByName("qx.test.Define"));
   }
 
   testFieldHidesProperty() {
@@ -370,7 +370,7 @@ class Decorator extends qx.dev.unit.TestCase {
       this.skip("Only checked in debug mode");
     }
     const Base = this._defineBase();
-    @qx.decorator.Class({ name: this._name("Hiding") })
+    @qx.define.Class({ name: this._name("Hiding") })
     class Hiding extends Base {
       size = 5;
     }
@@ -378,7 +378,7 @@ class Decorator extends qx.dev.unit.TestCase {
     this.assertException(() => new Hiding(), Error, /the field "size" hides the property/);
     this.assertException(() => new Hiding(), Error, /the field "size" hides the property/);
 
-    @qx.decorator.Class({ name: this._name("Assigning") })
+    @qx.define.Class({ name: this._name("Assigning") })
     class Assigning extends Base {
       constructor() {
         super();
@@ -396,7 +396,7 @@ class Decorator extends qx.dev.unit.TestCase {
   testStaticBlockRunsAfterDefinition() {
     const name = this._name("WithBlock");
     let found = null;
-    @qx.decorator.Class({ name })
+    @qx.define.Class({ name })
     class WithBlock extends qx.core.Object {
       static {
         found = qx.Class.getByName(name);
@@ -445,12 +445,12 @@ class Decorator extends qx.dev.unit.TestCase {
   testNamespace() {
     const name = this._name("WithNamespace");
     const namespace = name.substring(0, name.lastIndexOf("."));
-    @qx.decorator.Class({ namespace })
+    @qx.define.Class({ namespace })
     class WithNamespace extends qx.core.Object {}
     this.assertEquals(name, new WithNamespace().classname);
     this.assertIdentical(WithNamespace, qx.Class.getByName(name));
 
     const config = { namespace };
-    this.assertException(() => qx.decorator.Class(config), Error, /write `namespace` directly/);
+    this.assertException(() => qx.define.Class(config), Error, /write `namespace` directly/);
   }
 }

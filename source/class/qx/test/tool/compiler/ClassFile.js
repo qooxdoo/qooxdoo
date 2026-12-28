@@ -52,7 +52,7 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
      * @returns {Object}
      */
     __createMetaDb() {
-      const knownClasses = ["qx.Class", "qx.core.Object", "qx.data.Array", "qx.application.Standalone", "qx.ui.container.Composite", "my.application.control.EditableList", "some.Class", "qx.decorator", "my.MMixin"];
+      const knownClasses = ["qx.Class", "qx.core.Object", "qx.data.Array", "qx.application.Standalone", "qx.ui.container.Composite", "my.application.control.EditableList", "some.Class", "qx.define", "my.MMixin"];
       const known = {};
       const packages = {};
       for (let cls of knownClasses) {
@@ -213,7 +213,7 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
       this.assertArrayEquals(["changeFoo"], Object.keys(metaData.events));
     },
 
-    // ES6 classes with the decorator `@qx.decorator.Class` are Qooxdoo classes
+    // ES6 classes with the decorator `@qx.define.Class` are Qooxdoo classes
     "test ES6 class with decorators"() {
       this.__assertNoUnresolved("decoratedClass");
       let { classFile, dbClassInfo, markerIds } = this.__compileFixture("decoratedClass");
@@ -221,7 +221,7 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
       this.assertEquals("qx.core.Object", dbClassInfo.extends);
       this.assertArrayEquals(["my.MMixin"], dbClassInfo.include);
       this.assertTrue(dbClassInfo.dependsOn["qx.core.Object"].load);
-      this.assertTrue(dbClassInfo.dependsOn["qx.decorator"].load);
+      this.assertTrue(dbClassInfo.dependsOn["qx.define"].load);
       this.assertTrue(dbClassInfo.dependsOn["my.MMixin"].load);
       // Used in the arguments of a decorator, which are evaluated when the class is loaded
       this.assertTrue(dbClassInfo.dependsOn["some.Class"].load);

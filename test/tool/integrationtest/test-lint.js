@@ -394,11 +394,11 @@ test("lint ES6 class with decorators", async () => {
       rules: { "no-unused-vars": "error" }
     }
   ]);
-  const content = unused => `@qx.decorator.Class({ name: "myapp.Decorated" })
+  const content = unused => `@qx.define.Class({ name: "myapp.Decorated" })
 class Decorated extends qx.core.Object {
   #count = 0;
 
-  @qx.decorator.Property({ check: "String", init: "" })
+  @qx.define.Property({ check: "String", init: "" })
   accessor heading;
 
   increase() {
@@ -420,7 +420,7 @@ class Decorated extends qx.core.Object {
 
 test("lint with several items with rules in flat config", async () => {
   const file = path.join(myAppDir, "source", "class", "myapp", "Several.js");
-  await fsp.writeFile(file, `@qx.decorator.Class()
+  await fsp.writeFile(file, `@qx.define.Class()
 class Several extends qx.core.Object {
   make(factory) {
     return factory.Widget();
@@ -458,7 +458,7 @@ class Several extends qx.core.Object {
 
 test("lint does not switch new-cap on, but allows decorators", async () => {
   const file = path.join(myAppDir, "source", "class", "myapp", "NewCap.js");
-  await fsp.writeFile(file, `@qx.decorator.Class()
+  await fsp.writeFile(file, `@qx.define.Class()
 class NewCap extends qx.core.Object {
   make(factory) {
     return factory.Widget();

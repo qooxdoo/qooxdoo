@@ -26,7 +26,7 @@ qx.Class.define("qx.tool.compiler.cli.commands.Lint", {
 
   statics: {
     /** {String} pattern for the names of the decorators, for the ESLint rule `new-cap` */
-    DECORATOR_NAMES: "^qx\\.decorator\\.",
+    DECORATOR_NAMES: "^qx\\.define\\.",
 
     async createCliCommand(clazz = this) {
       let cmd = await qx.tool.compiler.cli.Command.createCliCommand(clazz);
@@ -426,7 +426,7 @@ qx.Class.define("qx.tool.compiler.cli.commands.Lint", {
     },
 
     /**
-     * Returns the rules for ES6 classes with the decorator `@qx.decorator.Class`. ESLint accepts the plugin
+     * Returns the rules for ES6 classes with the decorator `@qx.define.Class`. ESLint accepts the plugin
      * only once in a configuration.
      *
      * @return {Object} item of a flat configuration
@@ -444,7 +444,7 @@ qx.Class.define("qx.tool.compiler.cli.commands.Lint", {
                       const { sourceCode } = context;
                       const isQxClass = (node.decorators || []).some(
                         ({ expression }) =>
-                          expression.type === "CallExpression" && sourceCode.getText(expression.callee) === "qx.decorator.Class"
+                          expression.type === "CallExpression" && sourceCode.getText(expression.callee) === "qx.define.Class"
                       );
 
                       if (isQxClass && node.id) {

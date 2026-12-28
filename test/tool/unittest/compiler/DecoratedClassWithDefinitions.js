@@ -1,4 +1,4 @@
-@qx.decorator.Class()
+@qx.define.Class()
 class DecoratedClassWithDefinitions extends qx.core.Object {
   static create() {
     qx.Mixin.define("my.MInner", {

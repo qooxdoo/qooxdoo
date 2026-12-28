@@ -2,8 +2,8 @@
 
 ## New features
 
-- Qooxdoo classes can be written as ES6 classes, with the decorators `@qx.decorator.Class`,
-  `@qx.decorator.Property`, `@qx.decorator.Object` and `@qx.decorator.Anno` for what the language
+- Qooxdoo classes can be written as ES6 classes, with the decorators `@qx.define.Class`,
+  `@qx.define.Property`, `@qx.define.Object` and `@qx.define.Anno` for what the language
   does not offer. The name of the class follows from the path of the file. In debug mode, a field
   which hides a property is reported as an error. See [ES6 classes](docs/core/es6_classes.md).
 

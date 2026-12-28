@@ -1118,7 +1118,7 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
             objects: "object" // Map
           },
 
-          // The argument of `@qx.decorator.Class`
+          // The argument of `@qx.define.Class`
           native: {
             name: "string", // String
             type: "string", // String
@@ -1506,7 +1506,7 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
       };
 
       /**
-       * Returns the call in a decorator with the given name, eg `qx.decorator.Class({ ... })`
+       * Returns the call in a decorator with the given name, eg `qx.define.Class({ ... })`
        *
        * @param node {Object} AST node of a class or class element
        * @param name {String} full name of the decorator
@@ -1521,7 +1521,7 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
       }
 
       /**
-       * Tests whether the path is an element of the ES6 class with `@qx.decorator.Class` which is
+       * Tests whether the path is an element of the ES6 class with `@qx.define.Class` which is
        * currently being compiled
        *
        * @param path {NodePath} path of a class element
@@ -1531,14 +1531,14 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
         return Boolean(t.__classMeta?.isNative && t.__classMeta._nativeNode === path.parentPath.parent);
       }
 
-      // ES6 classes. Those which have the decorator `@qx.decorator.Class` are Qooxdoo classes
+      // ES6 classes. Those which have the decorator `@qx.define.Class` are Qooxdoo classes
       const NATIVE_CLASS_VISITOR = {
         enter(path) {
           let node = path.node;
           if (node.id) {
             t.addDeclaration(node.id.name);
           }
-          let call = findDecoratorCall(node, "qx.decorator.Class");
+          let call = findDecoratorCall(node, "qx.define.Class");
           if (!call) {
             return;
           }
@@ -1613,7 +1613,7 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
               makeMeta("destruct", null, node);
             } else if (keyName) {
               let section = node.static ? "statics" : "members";
-              if (findDecoratorCall(node, "qx.decorator.Object")) {
+              if (findDecoratorCall(node, "qx.define.Object")) {
                 section = "objects";
               }
               t.__classMeta.functionName = keyName;
@@ -1637,7 +1637,7 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
           let node = path.node;
           if (isNativeClassElement(path) && !node.computed) {
             let keyName = getKeyName(node.key);
-            let call = findDecoratorCall(node, "qx.decorator.Property");
+            let call = findDecoratorCall(node, "qx.define.Property");
             if (call) {
               let definitionNode = call.arguments[0] || types.objectExpression([]);
               makePropertyMeta(keyName, node, definitionNode);
@@ -1670,8 +1670,8 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
             }
 
             let callPath = path.get("expression");
-            if (t.__classMeta?._nativeNode === path.parent && callPath.node === findDecoratorCall(path.parent, "qx.decorator.Class")) {
-              t._requireClass("qx.decorator", { location: path.node.loc });
+            if (t.__classMeta?._nativeNode === path.parent && callPath.node === findDecoratorCall(path.parent, "qx.define.Class")) {
+              t._requireClass("qx.define", { location: path.node.loc });
               path.skip();
               callPath.traverse(CLASS_DEF_VISITOR, { classDefPath: callPath });
             }

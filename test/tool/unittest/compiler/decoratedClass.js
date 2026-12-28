@@ -3,7 +3,7 @@ const PREFIX = "value: ";
 /**
  * A class with everything the compiler has to know about
  */
-@qx.decorator.Class({
+@qx.define.Class({
   name: "decoratedClass",
   include: [my.MMixin],
   events: { saved: "qx.event.type.Data" }
@@ -15,10 +15,10 @@ class DecoratedClass extends qx.core.Object {
   #count = 0;
 
   /** The heading */
-  @qx.decorator.Property({ check: "String", init: "none", event: "changeHeading", apply: "_applyHeading" })
+  @qx.define.Property({ check: "String", init: "none", event: "changeHeading", apply: "_applyHeading" })
   accessor heading;
 
-  @qx.decorator.Property({ check: "some.Class", nullable: true })
+  @qx.define.Property({ check: "some.Class", nullable: true })
   accessor item;
 
   constructor(heading, ...items) {
@@ -28,7 +28,7 @@ class DecoratedClass extends qx.core.Object {
     this.items = new qx.data.Array(items);
   }
 
-  @qx.decorator.Object()
+  @qx.define.Object()
   title() {
     return new qx.ui.container.Composite();
   }
@@ -36,7 +36,7 @@ class DecoratedClass extends qx.core.Object {
   /**
    * Returns the count
    */
-  @qx.decorator.Anno(new some.Class())
+  @qx.define.Anno(new some.Class())
   getCount({ start = 0, ...others } = {}) {
     const sum = Object.values(others).reduce((total, value) => total + value, start);
     return super.toString() + this.#add(sum);

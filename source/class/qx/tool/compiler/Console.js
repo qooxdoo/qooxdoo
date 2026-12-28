@@ -184,9 +184,9 @@ qx.Class.define("qx.tool.compiler.Console", {
         // Compiler errors (@see {ClassFile})
         "qx.tool.compiler.class.invalidProperties": "Invalid 'properties' key in class definition",
         "qx.tool.compiler.compiler.missingClassDef":
-          "FATAL Missing class definition - no call to qx.Class.define (or qx.Mixin.define etc) and no ES6 class with @qx.decorator.Class",
+          "FATAL Missing class definition - no call to qx.Class.define (or qx.Mixin.define etc) and no ES6 class with @qx.define.Class",
         "qx.tool.compiler.compiler.missingNativeClassName":
-          "FATAL Missing class name - the class declaration has to have the name of the file, '%1'. Otherwise, @qx.decorator.Class needs either 'name', the full name of the class as a string, or 'namespace', to which the name in the class declaration is added",
+          "FATAL Missing class name - the class declaration has to have the name of the file, '%1'. Otherwise, @qx.define.Class needs either 'name', the full name of the class as a string, or 'namespace', to which the name in the class declaration is added",
         "qx.tool.compiler.compiler.baseInNativeClass": "this.base() does not work in ES6 classes, use super instead",
         "qx.tool.compiler.compiler.syntaxError": "FATAL Syntax error: %1",
         "qx.tool.compiler.compiler.invalidExtendClause":

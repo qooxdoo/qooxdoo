@@ -145,7 +145,7 @@ qx.Bootstrap.define("qx.Class", {
     },
 
     /**
-     * Turns an ES6 class into a qooxdoo class. This is what the decorator {@link qx.decorator#Class}
+     * Turns an ES6 class into a qooxdoo class. This is what the decorator {@link qx.define#Class}
      * calls; it does everything {@link #define} does, but takes the superclass, the constructor, the
      * members and the statics from the ES6 class.
      *
@@ -190,7 +190,7 @@ qx.Bootstrap.define("qx.Class", {
         if (superclass.$$type === "Class" && !Object.prototype.hasOwnProperty.call(superclass, "$$type")) {
           throw new Error(
             `${name}: the superclass "${superclass.name}" is an ES6 class which has not been defined as a qooxdoo class. ` +
-              "Add the decorator @qx.decorator.Class to it."
+              "Add the decorator @qx.define.Class to it."
           );
         }
         classConfig.extend = superclass;
@@ -384,7 +384,7 @@ qx.Bootstrap.define("qx.Class", {
       } else if (config.extend.$$native && !nativeClass) {
         throw new Error(
           `${className}: "${config.extend.classname}" is an ES6 class and cannot be extended with qx.Class.define. ` +
-            "Write the subclass as an ES6 class too, with the decorator @qx.decorator.Class."
+            "Write the subclass as an ES6 class too, with the decorator @qx.define.Class."
         );
       } else if (config.extendNativeClass) {
         // They're extending a native `class`. We need ability to call
@@ -871,7 +871,7 @@ qx.Bootstrap.define("qx.Class", {
               if (Object.prototype.hasOwnProperty.call(instance.$$allProperties, key)) {
                 throw new Error(
                   `${classname}: the field "${key}" hides the property of the same name. ` +
-                    "To change its initial value, use @qx.decorator.Property({ refine: true, init: ... })."
+                    "To change its initial value, use @qx.define.Property({ refine: true, init: ... })."
                 );
               }
             });

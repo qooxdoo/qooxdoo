@@ -20,14 +20,14 @@
  * everything else that {@link qx.Class#define} offers is added by a decorator:
  *
  * <pre class='javascript'>
- * &#64;qx.decorator.Class({
+ * &#64;qx.define.Class({
  *   include: [qx.locale.MTranslation],
  *   events: { saved: "qx.event.type.Data" }
  * })
  * class FolderPanel extends qx.ui.container.Composite {
  *   #saveCount = 0;
  *
- *   &#64;qx.decorator.Property({ check: "String", init: "", event: "changeHeading", apply: "_applyHeading" })
+ *   &#64;qx.define.Property({ check: "String", init: "", event: "changeHeading", apply: "_applyHeading" })
  *   accessor heading;
  *
  *   constructor() {
@@ -36,12 +36,12 @@
  *     this.add(this.getQxObject("save"));
  *   }
  *
- *   &#64;qx.decorator.Object()
+ *   &#64;qx.define.Object()
  *   title() {
  *     return new qx.ui.basic.Label();
  *   }
  *
- *   &#64;qx.decorator.Object()
+ *   &#64;qx.define.Object()
  *   save() {
  *     const button = new qx.ui.form.Button(this.tr("Save"));
  *     button.addListener("execute", () => this.fireDataEvent("saved", ++this.#saveCount));
@@ -55,9 +55,9 @@
  * </pre>
  *
  * The compiler recognises such a class only if the decorator is written with its full name, as
- * `@qx.decorator.Class({ ... })`. The name of the class follows from the path of the file, so `name` is
+ * `@qx.define.Class({ ... })`. The name of the class follows from the path of the file, so `name` is
  * only needed for classes inside of functions, or if the class declaration has another name than the file.
- * Instead of the full `name`, you can give the `namespace`: `@qx.decorator.Class({ namespace: "myapp" })
+ * Instead of the full `name`, you can give the `namespace`: `@qx.define.Class({ namespace: "myapp" })
  * class FolderPanel` defines `myapp.FolderPanel`.
  *
  * Things to know:
@@ -69,7 +69,7 @@
  *   Use `refine` to change the initial value of an inherited property.
  * * A class defined with {@link qx.Class#define} cannot extend an ES6 class.
  */
-qx.Class.define("qx.decorator", {
+qx.Class.define("qx.define", {
   type: "static",
 
   statics: {
@@ -93,24 +93,24 @@ qx.Class.define("qx.decorator", {
       const ALLOWED = ["name", "type", "include", "implement", "events", "environment"];
       if (config && config.namespace !== undefined) {
         throw new Error(
-          "@qx.decorator.Class: write `namespace` directly in the decorator, the compiler can not find it in a variable"
+          "@qx.define.Class: write `namespace` directly in the decorator, the compiler can not find it in a variable"
         );
       }
       if (!config || typeof config.name != "string") {
-        throw new Error("@qx.decorator.Class: the name of the class is missing");
+        throw new Error("@qx.define.Class: the name of the class is missing");
       }
       Object.keys(config).forEach(key => {
         if (!ALLOWED.includes(key)) {
-          throw new Error(`${config.name}: unexpected key "${key}" in @qx.decorator.Class`);
+          throw new Error(`${config.name}: unexpected key "${key}" in @qx.define.Class`);
         }
       });
 
       return (nativeClass, context) => {
-        qx.decorator.__checkKind(context, "Class", "class");
+        qx.define.__checkKind(context, "Class", "class");
         const name = config.name;
         const definition = Object.assign({}, config);
         delete definition.name;
-        const data = qx.decorator.__getData(context);
+        const data = qx.define.__getData(context);
         data.adopted = true;
 
         const proto = nativeClass.prototype;
@@ -123,7 +123,7 @@ qx.Class.define("qx.decorator", {
         });
         Object.keys(data.propertyAnnotations).forEach(key => {
           if (!data.properties[key]) {
-            throw new Error(`${name}: @qx.decorator.Anno on "${key}" needs @qx.decorator.Property`);
+            throw new Error(`${name}: @qx.define.Anno on "${key}" needs @qx.define.Property`);
           }
         });
         data.objectMethods.forEach(key => delete proto[key]);
@@ -170,7 +170,7 @@ qx.Class.define("qx.decorator", {
 
     /**
      * Decorator that turns an accessor into a qooxdoo property:
-     * `@qx.decorator.Property({ check: "String", init: "" }) accessor heading;`
+     * `@qx.define.Property({ check: "String", init: "" }) accessor heading;`
      *
      * @param definition {Map} the property definition, see {@link qx.core.property.Property}
      * @return {Function} the decorator
@@ -179,15 +179,15 @@ qx.Class.define("qx.decorator", {
       return (value, context) => {
         const name = String(context.name);
         if (context.kind !== "accessor") {
-          throw new Error(`@qx.decorator.Property: write "accessor ${name}" instead of "${name}"`);
+          throw new Error(`@qx.define.Property: write "accessor ${name}" instead of "${name}"`);
         }
-        qx.decorator.__checkPublic(context, "Property");
-        qx.decorator.__getData(context).properties[name] = definition || {};
+        qx.define.__checkPublic(context, "Property");
+        qx.define.__getData(context).properties[name] = definition || {};
 
         return {
           init(initialValue) {
             if (initialValue !== undefined) {
-              throw new Error(`Property "${name}": use the key "init" of @qx.decorator.Property for the initial value`);
+              throw new Error(`Property "${name}": use the key "init" of @qx.define.Property for the initial value`);
             }
             return initialValue;
           }
@@ -204,9 +204,9 @@ qx.Class.define("qx.decorator", {
      */
     Object(id) {
       return (method, context) => {
-        qx.decorator.__checkKind(context, "Object", "method");
-        qx.decorator.__checkPublic(context, "Object");
-        const data = qx.decorator.__getData(context);
+        qx.define.__checkKind(context, "Object", "method");
+        qx.define.__checkPublic(context, "Object");
+        const data = qx.define.__getData(context);
         data.objects[id || context.name] = method;
         data.objectMethods.push(context.name);
       };
@@ -214,26 +214,26 @@ qx.Class.define("qx.decorator", {
 
     /**
      * Decorator that adds annotations to a class, a property, a method or a static method, which
-     * {@link qx.Annotation} returns. For a class it has to be written below `@qx.decorator.Class`.
+     * {@link qx.Annotation} returns. For a class it has to be written below `@qx.define.Class`.
      *
      * @param annotations {var} the annotations
      * @return {Function} the decorator
      */
     Anno(...annotations) {
       return (value, context) => {
-        const data = qx.decorator.__getData(context);
+        const data = qx.define.__getData(context);
         // Decorators are applied from bottom to top, but annotations should appear in the order of the source
         const add = (map, key) => (map[key] = [...annotations, ...(map[key] || [])]);
 
         if (context.kind === "class") {
           if (data.adopted) {
-            throw new Error("@qx.decorator.Anno has to be written below @qx.decorator.Class");
+            throw new Error("@qx.define.Anno has to be written below @qx.define.Class");
           }
           add(data, "annotations");
           return;
         }
         if (context.private) {
-          throw new Error(`@qx.decorator.Anno cannot annotate the private member ${String(context.name)}`);
+          throw new Error(`@qx.define.Anno cannot annotate the private member ${String(context.name)}`);
         }
         if (context.static) {
           add(data.statics, "@" + context.name);
@@ -246,7 +246,7 @@ qx.Class.define("qx.decorator", {
             add(data.members, "@" + context.name);
           }
         } else {
-          throw new Error(`@qx.decorator.Anno cannot annotate "${String(context.name)}"`);
+          throw new Error(`@qx.define.Anno cannot annotate "${String(context.name)}"`);
         }
       };
     },
@@ -288,7 +288,7 @@ qx.Class.define("qx.decorator", {
      */
     __checkKind(context, decorator, kind) {
       if (context.kind !== kind) {
-        throw new Error(`@qx.decorator.${decorator} can only be used on a ${kind}, not on the ${context.kind} "${String(context.name)}"`);
+        throw new Error(`@qx.define.${decorator} can only be used on a ${kind}, not on the ${context.kind} "${String(context.name)}"`);
       }
     },
 
@@ -300,7 +300,7 @@ qx.Class.define("qx.decorator", {
      */
     __checkPublic(context, decorator) {
       if (context.private || context.static) {
-        throw new Error(`@qx.decorator.${decorator} cannot be used on the private or static element "${String(context.name)}"`);
+        throw new Error(`@qx.define.${decorator} cannot be used on the private or static element "${String(context.name)}"`);
       }
     }
   }

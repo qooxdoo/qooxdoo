@@ -3,7 +3,7 @@ qx.Class.define("qx.tool.utils.BabelHelpers", {
 
   statics: {
     /**
-     * Returns the full name of an ES6 class with the decorator `@qx.decorator.Class`, which is either
+     * Returns the full name of an ES6 class with the decorator `@qx.define.Class`, which is either
      * the entry `name` of the argument, or the entry `namespace` followed by the name in the class declaration.
      * Without both, it is the name that follows from the path of the file, if the class declaration has the
      * same name as the file.

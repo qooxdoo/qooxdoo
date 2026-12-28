@@ -221,7 +221,7 @@ qx.Class.define("qx.tool.compiler.meta.StdClassParser", {
     },
 
     /**
-     * Scans an ES6 class; only those with the decorator `@qx.decorator.Class` are Qooxdoo classes
+     * Scans an ES6 class; only those with the decorator `@qx.define.Class` are Qooxdoo classes
      *
      * @param {NodePath} path
      * @return {Boolean} whether it is a Qooxdoo class
@@ -249,11 +249,11 @@ qx.Class.define("qx.tool.compiler.meta.StdClassParser", {
       });
 
       const getAnnotation = elementPath => {
-        let args = getDecoratorArgs(elementPath, "qx.decorator.Anno");
+        let args = getDecoratorArgs(elementPath, "qx.define.Anno");
         return args ? args.map(arg => arg.getSource()) : undefined;
       };
 
-      let configPath = getDecoratorArgs(path, "qx.decorator.Class")?.[0];
+      let configPath = getDecoratorArgs(path, "qx.define.Class")?.[0];
       let { className } = Helpers.getNativeClassName(node, configPath?.node, path.parentPath.isProgram() ? this.__expectedClassname : null);
       if (!className) {
         return false;
@@ -283,7 +283,7 @@ qx.Class.define("qx.tool.compiler.meta.StdClassParser", {
         }
         let name = Helpers.collapseMemberExpression(element.key);
 
-        let propertyArgs = getDecoratorArgs(elementPath, "qx.decorator.Property");
+        let propertyArgs = getDecoratorArgs(elementPath, "qx.define.Property");
 
         if (propertyArgs) {
           metaData.properties ??= {};
@@ -299,7 +299,7 @@ qx.Class.define("qx.tool.compiler.meta.StdClassParser", {
           return;
         }
         // These methods can not be called
-        if (getDecoratorArgs(elementPath, "qx.decorator.Object")) {
+        if (getDecoratorArgs(elementPath, "qx.define.Object")) {
           return;
         }
 
