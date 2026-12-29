@@ -47,9 +47,8 @@ runs in two stages:
 Some details which are useful to know:
 
 - The outer process forwards all command line arguments to the inner process,
-  except `--clean`/`--no-clean` and `--custom-inspect` (see
-  [Debugging](#debugging)). The exit code of the inner process becomes the exit
-  code of `qx`.
+  except `--custom-inspect` (see [Debugging](#debugging)). The exit code
+  of the inner process becomes the exit code of `qx`.
 - The inner process knows which class to use from the environment setting
   `qx.tool.compiler.Compiler.compilerClass`, which the outer process compiles
   into the custom compiler. Never compile or start the custom compiler
@@ -782,12 +781,10 @@ let isInnerProcess = !!qx.core.Environment.get("qx.tool.compiler.Compiler.compil
   code itself - classes which have already been compiled are not regenerated.
   In that case delete the output directory of the affected target (e.g.
   `compiled/client`).
-- **`--clean` only cleans the compiler:** `--clean` is handled by the outer
-  process, which only knows about the compiler targets, and it is not
-  forwarded to the inner process (which would otherwise delete its own running
-  code). `qx compile --clean` therefore recompiles the custom compiler, but
-  does not erase the output directories of your other targets; delete them
-  manually if you need a full rebuild.
+- **Separate output paths:** the output path of an application must not be the
+  output path of the custom compiler or one of its parent directories. The
+  custom compiler would delete itself when it erases that directory, so
+  `qx compile` reports an error.
 - **No shared state between workers:** each worker thread creates its own
   transformer instance and calls `initialise()` on it. Do not rely on state
   shared between transformed classes.
