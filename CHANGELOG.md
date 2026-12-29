@@ -15,6 +15,36 @@
   methods written as `name() {}`.
 - The compiler crashed on `this.self(arguments)` in a class without a name or without a package, and on
   `this.base(arguments)` outside of a class.
+- The compiler crashed with `Cannot read properties of undefined (reading 'replace')` on
+  nested destructuring, for example `const [[a], b] = ...`, `const { x: { a } } = ...` or
+  `const [{ a = 1 }] = ...`, and on any destructuring in a `catch` clause, for example
+  `catch ({ message })`. Destructuring patterns can now be nested to any depth in variable
+  declarations, loops, function parameters and `catch` clauses.
+- The compiler crashed with the same message on a method of an ES6 class whose name is not a
+  plain identifier, for example `class A { [Symbol.iterator]() {} }` or `class A { "foo"() {} }`.
+  The compiler also took the name of every ES6 class method for a variable. It therefore did not
+  warn when a variable of that name was used but not declared, and it missed the dependency on a
+  class whose namespace starts with that name.
+- The compiler warned `Unresolved use of symbol` for function parameters, `catch` variables,
+  functions and classes whose name starts with `__`, although they were declared.
+- `qx compile --clean` and `qx deploy --clean` now also erase the output and deploy directories
+  of the applications when the project has a custom compiler. Before, only the output directory
+  of the custom compiler itself was erased, so outdated files could end up in a deployment.
+- `qx compile` now reports an error when the output path of an application contains the output path
+  of the custom compiler. Before, the custom compiler deleted itself while it was running and the
+  compilation failed with `ENOENT`. Use separate output paths in `compile.json`.
+
+- `qx package` and the installation of missing libraries stopped when a single download from GitHub
+  failed, for example with `Unexpected token '<'`. Such downloads are now tried again, and the error
+  message names the URL and the status.
+- `qx lint` failed with `The codeframe formatter is no longer part of core ESLint`
+  as soon as it found a problem, unless the project had its own copy of
+  `eslint-formatter-codeframe`, for example when the compiler is installed globally.
+  `--format` set to `unix`, `compact`, `checkstyle`, `junit`, `tap`, `visualstudio` or
+  `jslint-xml` failed the same way; all of them work again.
+- With more than 150 problems and no `--format`, `qx lint` announced `switching to
+  "compact" style report` but kept the slow default report; it now writes the compact report.
+
 
 # 8.0.0-beta.4
 

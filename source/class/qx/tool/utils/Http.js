@@ -22,11 +22,52 @@ const tmp = require("tmp");
 
 /**
  * Helper methods for HTTP
+ *
+ * @ignore(fetch)
  */
 qx.Class.define("qx.tool.utils.Http", {
   extend: qx.core.Object,
 
   statics: {
+    /** @type {Integer} how often `fetch` tries a download */
+    FETCH_ATTEMPTS: 4,
+
+    /** @type {Integer} milliseconds before the second attempt, doubled before each further one */
+    FETCH_RETRY_DELAY: 1000,
+
+    /**
+     * Downloads a URL. Tries again if the connection fails, the server reports an error, or the
+     * content can not be read, for example because an error page was sent instead. Other errors
+     * than 404 can be temporary: GitHub also limits the number of downloads with a status of 403.
+     *
+     * @param {String} url URL to download
+     * @param {(response: Response) => Promise<*>} read reads the content from the response, for
+     *  example `response => response.json()`
+     * @return {Promise<*>} what `read` returns
+     * @throws {Error} if the last attempt fails, or the URL does not exist (404)
+     */
+    async fetch(url, read) {
+      const Http = qx.tool.utils.Http;
+      let delay = Http.FETCH_RETRY_DELAY;
+      for (let attempt = 1; ; attempt++) {
+        let status = null;
+        try {
+          const response = await fetch(url);
+          status = response.status;
+          if (!response.ok) {
+            throw new Error(`HTTP ${status}: ${response.statusText}`);
+          }
+          return await read(response);
+        } catch (ex) {
+          if (status === 404 || attempt >= Http.FETCH_ATTEMPTS) {
+            throw new Error(`Could not download ${url}: ${ex.message}`, { cause: ex });
+          }
+        }
+        await new Promise(resolve => setTimeout(resolve, delay));
+        delay *= 2;
+      }
+    },
+
     async getJson(url) {
       let http = url.match(/^https/) ? require("https") : require("http");
       return await new Promise((resolve, reject) => {

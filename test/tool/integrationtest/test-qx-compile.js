@@ -1,116 +1,95 @@
 /**
- * Integration tests for `qx compile`.
+ * Integration tests for `qx compile` and `qx deploy` with a custom compiler.
  *
- * Covers the custom-compiler spawning path, in particular the fix that prevents
- * --clean from being forwarded to the spawned inner compiler.  Without the fix
- * the inner compiler would erase the outer compiler's output directory while
- * the outer process is still running (dangerous on all platforms, fatal on
- * Windows where open files cannot be deleted).
+ * The outer qx compiler compiles the custom compiler and then spawns it to compile the
+ * applications. Each of the two processes has its own targets, so `--clean` has to erase the
+ * output of both. The applications must not be written to the directory of the custom compiler,
+ * because it would erase itself while it is running.
  */
 
-const { test } = require("node:test");
+const { test, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert");
-const fsp = require("fs").promises;
+const fs = require("fs");
 const path = require("path");
 const testUtils = require("../../../bin/tools/utils");
 
 const qxCmdPath = testUtils.getCompiler();
-const testDir = path.join(__dirname, "test-qx-compile");
-const projectDir = path.join(testDir, "myproject");
-const compiledDir = path.join(projectDir, "compiled");
-const customCompilerDir = path.join(compiledDir, "source", "custom-compiler");
-const argvFile = path.join(projectDir, "custom-compiler-argv.json");
+const projectDir = path.join(__dirname, "test-qx-compile", "myproject");
+const overlapConfigFile = path.join(projectDir, "compile-overlap.json");
 
 async function cleanup() {
-  await testUtils.deleteRecursive(compiledDir);
-  try {
-    await fsp.unlink(argvFile);
-  } catch (_) {}
+  await testUtils.deleteRecursive(path.join(projectDir, "compiled"));
+  await testUtils.deleteRecursive(path.join(projectDir, "deploy"));
+  await testUtils.safeDelete(overlapConfigFile);
 }
 
-async function runCompile(...extraArgs) {
-  return testUtils.runCommand(projectDir, qxCmdPath, "compile", ...extraArgs);
+async function runQx(...args) {
+  let result = await testUtils.runCommand(projectDir, qxCmdPath, ...args);
+  assert.ok(result.exitCode === 0, `qx ${args.join(" ")} failed:\n${testUtils.reportError(result)}`);
 }
 
-test("compile --clean with custom compiler: outer compiler rebuilds, inner compiler does not receive --clean", async () => {
-  await cleanup();
+/**
+ * Puts a file into the directory which only --clean deletes. This needs a previous compile, because
+ * the compiler always erases an output directory which has no database yet.
+ */
+async function addStaleFile(dir) {
+  await fs.promises.writeFile(path.join(projectDir, dir, "stale.txt"), "stale");
+}
 
-  // First pass: build so the custom compiler binary exists.
-  let result = await runCompile();
-  assert.ok(result.exitCode === 0, `First compile failed:\n${testUtils.reportError(result)}`);
+function exists(...segs) {
+  return fs.existsSync(path.join(projectDir, ...segs));
+}
 
-  let stat = await fsp.stat(customCompilerDir);
-  assert.ok(stat.isDirectory(), "compiled/source/custom-compiler must exist after first compile");
+beforeEach(cleanup);
+afterEach(cleanup);
 
-  // Place a sentinel file.  The outer compiler's --clean must remove it (full
-  // rebuild), while the inner compiler must NOT remove it (--clean not forwarded).
-  const sentinelFile = path.join(customCompilerDir, "sentinel.txt");
-  await fsp.writeFile(sentinelFile, "deleted by outer --clean, not by inner compiler");
+test("compile --clean erases the output of the custom compiler and of the applications", async () => {
+  await runQx("compile");
+  await addStaleFile("compiled/compiler");
+  await addStaleFile("compiled/server");
 
-  // Second pass with --clean.
-  result = await runCompile("--clean");
-  assert.ok(result.exitCode === 0, `Compile with --clean failed:\n${testUtils.reportError(result)}`);
+  await runQx("compile", "--clean");
 
-  // Sentinel gone → outer compiler erased and rebuilt the custom compiler.
-  let sentinelExists = false;
-  try {
-    await fsp.stat(sentinelFile);
-    sentinelExists = true;
-  } catch (_) {}
-  assert.ok(!sentinelExists, "Sentinel must be deleted by the outer compiler's --clean (proves rebuild)");
-
-  // Custom-compiler dir still present → inner compiler did not erase it.
-  stat = await fsp.stat(customCompilerDir);
-  assert.ok(stat.isDirectory(), "compiled/source/custom-compiler must be recreated by outer compiler after --clean");
-
-  // argv recorded by the inner compiler must not contain --clean.
-  let raw;
-  try {
-    raw = await fsp.readFile(argvFile, "utf8");
-  } catch (_) {
-    assert.fail(`Inner compiler did not write ${argvFile} — was it spawned at all?`);
-  }
-  const argv = JSON.parse(raw);
-  const hasClean = argv.some(arg => arg === "--clean" || arg === "--no-clean");
-  assert.ok(!hasClean, `--clean must NOT be forwarded to the inner compiler, but received: ${JSON.stringify(argv)}`);
-
-  await cleanup();
+  assert.ok(!exists("compiled/compiler/stale.txt"), "output directory of the custom compiler must be erased");
+  assert.ok(!exists("compiled/server/stale.txt"), "output directory of the application must be erased");
+  assert.ok(exists("compiled/server/myapp/index.js"), "application must be compiled");
 });
 
-test("compile without --clean: outer compiler does not erase output, inner compiler does not receive --clean", async () => {
-  await cleanup();
+test("deploy --clean erases the output and the deploy directory of the applications", async () => {
+  await runQx("deploy");
+  await addStaleFile("compiled/server.build");
+  await addStaleFile("deploy/server");
 
-  // First pass: build so the custom compiler binary exists.
-  let result = await runCompile();
-  assert.ok(result.exitCode === 0, `First compile failed:\n${testUtils.reportError(result)}`);
+  await runQx("deploy", "--clean");
 
-  // Place a sentinel file.  Without --clean it must survive the second compile.
-  const sentinelFile = path.join(customCompilerDir, "sentinel.txt");
-  await fsp.writeFile(sentinelFile, "must survive incremental rebuild");
+  assert.ok(!exists("compiled/server.build/stale.txt"), "output directory of the application must be erased");
+  assert.ok(!exists("deploy/server/stale.txt"), "deploy directory must be erased");
+  assert.ok(exists("deploy/server/myapp/index.js"), "application must be deployed");
+});
 
-  // Second pass without --clean.
-  result = await runCompile();
-  assert.ok(result.exitCode === 0, `Second compile failed:\n${testUtils.reportError(result)}`);
+for (const outputPath of ["compiled/compiler", "compiled"]) {
+  test(`compile rejects the output path "${outputPath}", which contains the custom compiler`, async () => {
+    let config = JSON.parse(await fs.promises.readFile(path.join(projectDir, "compile.json"), "utf8"));
+    config.targets.find(target => target.outputPath === "compiled/server").outputPath = outputPath;
+    await fs.promises.writeFile(overlapConfigFile, JSON.stringify(config));
+    await fs.promises.mkdir(path.join(projectDir, "compiled/compiler"), { recursive: true });
+    await addStaleFile("compiled/compiler");
 
-  // Sentinel must still exist — no clean was requested.
-  let stat;
-  try {
-    stat = await fsp.stat(sentinelFile);
-  } catch (_) {
-    assert.fail("Sentinel was deleted without --clean — the outer compiler must not erase the output dir");
-  }
-  assert.ok(stat.isFile(), "Sentinel must survive an incremental (no --clean) rebuild");
+    let result = await testUtils.runCommand(projectDir, qxCmdPath, "compile", "--config-file=compile-overlap.json", "--clean");
 
-  // argv recorded by the inner compiler must not contain --clean.
-  let raw;
-  try {
-    raw = await fsp.readFile(argvFile, "utf8");
-  } catch (_) {
-    assert.fail(`Inner compiler did not write ${argvFile} — was it spawned at all?`);
-  }
-  const argv = JSON.parse(raw);
-  const hasClean = argv.some(arg => arg === "--clean" || arg === "--no-clean");
-  assert.ok(!hasClean, `--clean must not appear in inner compiler argv without being requested, but received: ${JSON.stringify(argv)}`);
+    assert.ok(result.exitCode !== 0, "compile must fail");
+    assert.match(result.output + result.error, /must not contain the output path of the custom compiler/);
+    assert.ok(exists("compiled/compiler/stale.txt"), "nothing must be erased");
+  });
+}
 
-  await cleanup();
+test("compile without --clean keeps the output of the custom compiler and of the applications", async () => {
+  await runQx("compile");
+  await addStaleFile("compiled/compiler");
+  await addStaleFile("compiled/server");
+
+  await runQx("compile");
+
+  assert.ok(exists("compiled/compiler/stale.txt"), "output directory of the custom compiler must be kept");
+  assert.ok(exists("compiled/server/stale.txt"), "output directory of the application must be kept");
 });

@@ -333,9 +333,8 @@ qx.Class.define("qx.tool.compiler.cli.commands.Compile", {
 
     /**
      * Filters CLI arguments before forwarding them to a spawned custom compiler.
-     * --clean must not be forwarded: the outer compiler already cleaned its output
-     * directory, and forwarding --clean to the inner compiler would cause it to
-     * delete that same directory while it is still in use by the outer process.
+     * --clean is forwarded, because the outer compiler only erases the output directory
+     * of the custom compiler, and not those of the applications.
      *
      * @param {string[]} args - the raw argv slice to filter
      * @return {string[]} filtered args safe to pass to the inner compiler
@@ -345,9 +344,7 @@ qx.Class.define("qx.tool.compiler.cli.commands.Compile", {
         arg =>
           // prettier-ignore
           !arg.startsWith("--custom-inspect") &&
-          !arg.startsWith("--customInspect") &&
-          arg !== "--clean" &&
-          arg !== "--no-clean"
+          !arg.startsWith("--customInspect")
       );
     }
   },
@@ -609,6 +606,10 @@ Framework: v${qxVersion} in ${await this.getQxPath()}`);
           }
         }
       })();
+
+      if (hasCustomCompiler) {
+        this.__checkCustomCompilerOutputPath(compileConfig.targets);
+      }
 
       /*
        * Calculate the the list of targets and applications; this is a many to many list, where an
@@ -1377,6 +1378,28 @@ Framework: v${qxVersion} in ${await this.getQxPath()}`);
         await new qx.Promise();
       } else {
         return await this._exit();
+      }
+    },
+
+    /**
+     * Checks that no application is written to a directory which contains the custom compiler: the
+     * custom compiler erases that directory when it compiles the application, and would delete itself
+     *
+     * @param {Object[]} targetConfigs the targets from compile.json
+     */
+    __checkCustomCompilerOutputPath(targetConfigs) {
+      targetConfigs = targetConfigs.filter(targetConfig => targetConfig.type === this.getTargetType());
+      let isCompilerTarget = targetConfig => !!targetConfig["application-types"]?.includes("compiler");
+
+      for (let compilerTarget of targetConfigs.filter(isCompilerTarget)) {
+        for (let target of targetConfigs.filter(targetConfig => !isCompilerTarget(targetConfig))) {
+          let relative = path.relative(target.outputPath, compilerTarget.outputPath);
+          if (!path.isAbsolute(relative) && relative.split("/")[0] !== "..") {
+            throw new qx.tool.utils.Utils.UserError(
+              `The output path '${target.outputPath}' must not contain the output path of the custom compiler '${compilerTarget.outputPath}' - please use separate directories`
+            );
+          }
+        }
       }
     },
 
