@@ -43,7 +43,14 @@
         "esbuild": "^0.27.3",
         "esbuild-plugin-polyfill-node": "^0.3.0",
         "eslint": "^9.15.0",
+        "eslint-formatter-checkstyle": "^9.0.1",
         "eslint-formatter-codeframe": "^7.32.1",
+        "eslint-formatter-compact": "^9.0.1",
+        "eslint-formatter-jslint-xml": "^9.0.1",
+        "eslint-formatter-junit": "^9.0.1",
+        "eslint-formatter-tap": "^9.0.1",
+        "eslint-formatter-unix": "^9.0.1",
+        "eslint-formatter-visualstudio": "^9.0.1",
         "eslint-plugin-jsdoc": "^50.5.0",
         "express": "^5.1.0",
         "fontkit": "^2.0.2",
@@ -5238,6 +5245,15 @@
         }
       }
     },
+    "node_modules/eslint-formatter-checkstyle": {
+      "version": "9.0.1",
+      "resolved": "https://registry.npmjs.org/eslint-formatter-checkstyle/-/eslint-formatter-checkstyle-9.0.1.tgz",
+      "integrity": "sha512-DeD1XkqFr22ZK+KsREcW3YFUsYtS5hTZb52m+fLVeAHMnTtgtLP9xiA55b5qiNvNxDf/hbTN+9X8lZl9jHH/cQ==",
+      "license": "MIT",
+      "engines": {
+        "node": "^18.18.0 || ^20.9.0 || >=21.1.0"
+      }
+    },
     "node_modules/eslint-formatter-codeframe": {
       "version": "7.32.2",
       "resolved": "https://registry.npmjs.org/eslint-formatter-codeframe/-/eslint-formatter-codeframe-7.32.2.tgz",
@@ -5261,6 +5277,63 @@
       "license": "MIT",
       "dependencies": {
         "@babel/highlight": "^7.10.4"
+      }
+    },
+    "node_modules/eslint-formatter-compact": {
+      "version": "9.0.1",
+      "resolved": "https://registry.npmjs.org/eslint-formatter-compact/-/eslint-formatter-compact-9.0.1.tgz",
+      "integrity": "sha512-mBAti2tb403dQGMyilQTYHU80stem3N7jdtKW+tmn5gj3JNF7ki0rgCZtJFw4iMayTH862FTUIqCdp70ug0S0Q==",
+      "license": "MIT",
+      "engines": {
+        "node": "^18.18.0 || ^20.9.0 || >=21.1.0"
+      }
+    },
+    "node_modules/eslint-formatter-jslint-xml": {
+      "version": "9.0.1",
+      "resolved": "https://registry.npmjs.org/eslint-formatter-jslint-xml/-/eslint-formatter-jslint-xml-9.0.1.tgz",
+      "integrity": "sha512-VYWqwv0tHJIsNSIwvY5yy+zzSWhfzIq5kplJ16BZL4ybDVcnaSgy6ape+7LCozFS08blC9W9+eLi2uyEtaqrXg==",
+      "license": "MIT",
+      "engines": {
+        "node": "^18.18.0 || ^20.9.0 || >=21.1.0"
+      }
+    },
+    "node_modules/eslint-formatter-junit": {
+      "version": "9.0.1",
+      "resolved": "https://registry.npmjs.org/eslint-formatter-junit/-/eslint-formatter-junit-9.0.1.tgz",
+      "integrity": "sha512-0MrNGXg2C46M/ImjWuClHSGKHBR0eSBPfYHqPgYmB0utq7Jog3YyLBmbshNvo/Ba/Al3zClPWdd6/jnxk2F+9Q==",
+      "license": "MIT",
+      "engines": {
+        "node": "^18.18.0 || ^20.9.0 || >=21.1.0"
+      }
+    },
+    "node_modules/eslint-formatter-tap": {
+      "version": "9.0.1",
+      "resolved": "https://registry.npmjs.org/eslint-formatter-tap/-/eslint-formatter-tap-9.0.1.tgz",
+      "integrity": "sha512-QIeHHd+95igLw38u8ee/7foSGL7feEkpLqP3URo9CARuC0QXN8qZ6zlWsYXmubI+Cb6dbUuKLwj08npSSfvA7A==",
+      "license": "MIT",
+      "dependencies": {
+        "js-yaml": "^4.1.0"
+      },
+      "engines": {
+        "node": "^18.18.0 || ^20.9.0 || >=21.1.0"
+      }
+    },
+    "node_modules/eslint-formatter-unix": {
+      "version": "9.0.1",
+      "resolved": "https://registry.npmjs.org/eslint-formatter-unix/-/eslint-formatter-unix-9.0.1.tgz",
+      "integrity": "sha512-6trzj/OL0Q2B5mw3dqryAmQWzo5vVfL9YkaJdw3laouSgbs83TsSz9GFN+1/7lMUlUkBY+8mVEWelkAQoKnlcA==",
+      "license": "MIT",
+      "engines": {
+        "node": "^18.18.0 || ^20.9.0 || >=21.1.0"
+      }
+    },
+    "node_modules/eslint-formatter-visualstudio": {
+      "version": "9.0.1",
+      "resolved": "https://registry.npmjs.org/eslint-formatter-visualstudio/-/eslint-formatter-visualstudio-9.0.1.tgz",
+      "integrity": "sha512-nlFHURh+u+dY78hVMvYZbGlUKLGcPpZTgzOxBy162/Scli1/W4i7vKsQABqjBw7OHVhAqlCL24TLiUf1mibk5A==",
+      "license": "MIT",
+      "engines": {
+        "node": "^18.18.0 || ^20.9.0 || >=21.1.0"
       }
     },
     "node_modules/eslint-plugin-jsdoc": {

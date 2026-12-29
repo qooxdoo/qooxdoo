@@ -26,7 +26,6 @@ const semver = require("semver");
  *  Installs a package
  */
 /**
- * @ignore(fetch)
  * @ignore(Buffer.from)
  */
 qx.Class.define("qx.tool.compiler.cli.commands.package.Install", {
@@ -226,17 +225,15 @@ qx.Class.define("qx.tool.compiler.cli.commands.package.Install", {
      * @param {number} options.strip - Number of directory levels to strip
      */
     async __downloadAndExtract(url, destination, options = {}) {
-      const response = await fetch(url);
+      let zip = null;
+      const buffer = await qx.tool.utils.Http.fetch(url, async response => {
+        const content = Buffer.from(await response.arrayBuffer());
+        // opened here, so that an incomplete archive is downloaded again
+        zip = options.extract ? new AdmZip(content) : null;
+        return content;
+      });
 
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      }
-
-      const arrayBuffer = await response.arrayBuffer();
-      const buffer = Buffer.from(arrayBuffer);
-
-      if (options.extract) {
-        const zip = new AdmZip(buffer);
+      if (zip) {
         const entries = zip.getEntries();
 
         // Create destination directory if it doesn't exist
