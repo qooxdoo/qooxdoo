@@ -1,6 +1,12 @@
 # Upcoming changes
 
 ## Fixes
+- `qx compile --clean` and `qx deploy --clean` now also erase the output and deploy directories
+  of the applications when the project has a custom compiler. Before, only the output directory
+  of the custom compiler itself was erased, so outdated files could end up in a deployment.
+- `qx compile` now reports an error when the output path of an application contains the output path
+  of the custom compiler. Before, the custom compiler deleted itself while it was running and the
+  compilation failed with `ENOENT`. Use separate output paths in `compile.json`.
 
 - `qx package` and the installation of missing libraries stopped when a single download from GitHub
   failed, for example with `Unexpected token '<'`. Such downloads are now tried again, and the error
