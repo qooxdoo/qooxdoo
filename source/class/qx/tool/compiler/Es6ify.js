@@ -408,27 +408,35 @@ qx.Class.define("qx.tool.compiler.Es6ify", {
      * @returns
      */
     __pluginSwitchToSuper() {
-      let methodNameStack = [];
-      function peekMethodName() {
-        for (let i = methodNameStack.length - 1; i >= 0; i--) {
-          let methodName = methodNameStack[i];
-          if (methodName) {
-            return methodName;
+      /**
+       * Finds the name of the class member which contains the path.  This is not always the nearest method, eg in
+       * `foo: qx.core.Environment.select("engine.name", { webkit() { this.base(arguments); } })` it is `foo`.
+       *
+       * @returns {String?} null if the code is not in a method which can have a method in the superclass
+       */
+      function getMemberName(path) {
+        const isDefine = path => path?.isCallExpression() && /^qx\.\w+\.define$/.test(collapseMemberExpression(path.node.callee));
+        const getName = path => (path.node.computed ? null : path.node.key.name || path.node.key.value);
+
+        for (let member = path; member; member = member.parentPath) {
+          if (!member.isObjectMember()) {
+            continue;
+          }
+          // the object which has the member is either the class definition, or eg the `members` in it
+          let owner = member.parentPath.parentPath;
+          if (isDefine(owner)) {
+            let name = getName(member);
+            return name == "construct" || name == "destruct" ? name : null;
+          }
+          if (owner.isObjectProperty() && isDefine(owner.parentPath.parentPath)) {
+            let name = getName(member);
+            return ["members", "statics"].includes(getName(owner)) && types.isValidIdentifier(name, false) ? name : null;
           }
         }
         return null;
       }
       return {
         visitor: {
-          ObjectMethod: {
-            enter(path) {
-              methodNameStack.push(path.node.key.name || null);
-            },
-            exit(path) {
-              methodNameStack.pop();
-            }
-          },
-
           CallExpression(path) {
             if (
               path.node.callee.type == "MemberExpression" &&
@@ -439,7 +447,7 @@ qx.Class.define("qx.tool.compiler.Es6ify", {
             ) {
               let args = qx.lang.Array.clone(path.node.arguments);
               args.shift();
-              let methodName = peekMethodName();
+              let methodName = getMemberName(path);
               if (methodName == "construct") {
                 path.node.callee = types.super();
                 path.node.arguments = args;

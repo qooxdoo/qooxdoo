@@ -1,7 +1,16 @@
 # Upcoming changes
 
+## Breaking changes
+
+- `qx compile` now reports the error ``Invalid call of `super.foo` in `bar` `` when a method calls another
+  method via `super`. Before, `super.foo()` in `bar()` silently called `bar` of the superclass. Use
+  `this.foo()` instead, or `super.bar()` if `qx es6ify` wrote the name of an inner function.
+
 ## Fixes
 
+- `qx es6ify` wrote the name of an inner function into the `super` call, for example `super.webkit()` in
+  `qx.core.Environment.select`. It now writes the name of the class member.
+- `super.foo.call(this, ...)` and `super.foo.apply(this, ...)` passed wrong arguments.
 - `qx.ui.table.Table` shows its rows in the new height when `rowHeight` changes, also when a theme
   sets it.
 - The compiler crashed with `Cannot read properties of undefined (reading 'replace')` on

@@ -172,11 +172,11 @@ qx.Class.define("qx.html.Input", {
         this.__selectable = value;
 
         // Only apply the value when it is enabled
-        super.webkit(this.__enabled && value);
+        super.setSelectable(this.__enabled && value);
       },
 
       default(value) {
-        super.default(value);
+        super.setSelectable(value);
       }
     }),
 

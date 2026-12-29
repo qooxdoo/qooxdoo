@@ -1176,6 +1176,22 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
         defer: null
       };
 
+      /**
+       * Whether `super.foo` names the class member which contains it.  Any other method must not be called via
+       * `super`, because that would skip the overrides of that method in this class and in derived classes.
+       *
+       * @param {MemberExpression} node the `super.foo` expression
+       * @returns {Boolean}
+       */
+      function isSuperOfCurrentMember(node) {
+        let functionName = t.__classMeta.functionName;
+        if (!functionName || node.computed) {
+          return false;
+        }
+        let name = node.property.name;
+        return name == functionName || (Object.keys(FUNCTION_NAMES).includes(name) && FUNCTION_NAMES[name] == functionName);
+      }
+
       function ensureCreateQxObjectImpl(membersPropertyPath) {
         // if we are in a class with no top-level properties, don't bother creating _createQxObjectImpl
         if (!membersPropertyPath.parent.properties.some(p => p.key?.name === "objects")) {
@@ -1881,6 +1897,19 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
               } else if (name == "this.base" || (es6ClassDeclarations == 0 && (name == "super" || name.startsWith("super.")))) {
                 let expr;
 
+                // The `super.foo` part of the callee, which can be all of it or eg the start of `super.foo.apply`
+                let superMember = path.node.callee;
+                while (superMember && superMember.object?.type != "Super") {
+                  superMember = superMember.object;
+                }
+                if (superMember && !isSuperOfCurrentMember(superMember)) {
+                  let call = superMember.computed ? "super[...]" : "super." + superMember.property.name;
+                  let member = Object.keys(FUNCTION_NAMES).find(key => FUNCTION_NAMES[key] && FUNCTION_NAMES[key] == t.__classMeta.functionName);
+                  t.addMarker("compiler.invalidSuperCall", path.node.loc, call, member || t.__classMeta.functionName || "class definition");
+                  t.__fatalCompileError = true;
+                  return;
+                }
+
                 // For mixins, there is never a valid time to call this.base() in the constructor; but it is
                 //  OK in methods - but we have to refer to superclass.methodName directly.  For ordinary
                 //  classes, we need to use constructor.methodName.base.
@@ -1901,6 +1930,17 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
                 } else {
                   expr = expandMemberExpression(t.__classMeta.superClass + ".prototype." + t.__classMeta.functionName + ".call");
                 }
+                if (superMember && superMember !== path.node.callee) {
+                  // `super.foo.apply(this, args)` passes its own `this`, so only `super.foo` is replaced; `expr`
+                  //  is `...foo.call`
+                  let parent = path.node.callee;
+                  while (parent.object !== superMember) {
+                    parent = parent.object;
+                  }
+                  parent.object = expr.object;
+                  return;
+                }
+
                 let thisArgument = thisAlias ? types.identifier(thisAlias) : types.thisExpression();
                 if (name.startsWith("super")) {
                   path.node.arguments.unshift(thisArgument);
