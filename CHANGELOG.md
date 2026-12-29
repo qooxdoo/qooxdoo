@@ -1,6 +1,9 @@
 # Upcoming changes
 
 ## Fixes
+
+- `qx.ui.table.Table` shows its rows in the new height when `rowHeight` changes, also when a theme
+  sets it.
 - The compiler crashed with `Cannot read properties of undefined (reading 'replace')` on
   nested destructuring, for example `const [[a], b] = ...`, `const { x: { a } } = ...` or
   `const [{ a = 1 }] = ...`, and on any destructuring in a `catch` clause, for example

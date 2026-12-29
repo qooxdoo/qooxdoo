@@ -765,7 +765,7 @@ qx.Class.define("qx.ui.table.Table", {
       var scrollerArr = this._getPaneScrollerArr();
 
       for (var i = 0; i < scrollerArr.length; i++) {
-        scrollerArr[i].updateVerScrollBarMaximum();
+        scrollerArr[i].onRowHeightChanged();
       }
     },
 
