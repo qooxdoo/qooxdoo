@@ -2,6 +2,9 @@
 
 ## Fixes
 
+- `qx package` and the installation of missing libraries stopped when a single download from GitHub
+  failed, for example with `Unexpected token '<'`. Such downloads are now tried again, and the error
+  message names the URL and the status.
 - `qx lint` failed with `The codeframe formatter is no longer part of core ESLint`
   as soon as it found a problem, unless the project had its own copy of
   `eslint-formatter-codeframe`, for example when the compiler is installed globally.
