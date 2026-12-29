@@ -1623,6 +1623,7 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
             ForStatement: 1,
             TemplateLiteral: 1,
             AwaitExpression: 1,
+            YieldExpression: 1,
             DoWhileStatement: 1,
             ForOfStatement: 1,
             TaggedTemplateExpression: 1,
