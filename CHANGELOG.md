@@ -267,6 +267,14 @@ The compiler has received an overhaul, which includes the following changes:
 - Changed `qx.tool.utils.Utils` to remove `mkpath` and `makeDirs` (please use node's `fs` methods instead);
   removed `mkParentPath` (please use `mkParentDir` instead); `BabelHelpers.collectJson` no longer exists
 
+## Breaking changes
+
+- `qx.event.handler.DragDrop` now listens to `pointermove` in the capture phase. Widget `pointermove` handlers that called `stopPropagation()` to prevent the drag handler from seeing pointer moves no longer prevent drag tracking; cancel the cancelable `dragstart` event instead. Widget `pointermove` listeners now also run after the drag handler.
+
+## Fixes
+
+- Dragging a widget over a `qx.ui.embed.Iframe` no longer freezes the drag cursor at the iframe border.
+
 # 8.0.0-beta.2
 
 ## Breaking changes

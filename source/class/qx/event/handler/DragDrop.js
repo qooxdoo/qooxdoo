@@ -438,7 +438,8 @@ qx.Class.define("qx.event.handler.DragDrop", {
         this.__root,
         "pointermove",
         this._onPointermove,
-        this
+        this,
+        true
       );
       this.__manager.removeListener(
         this.__root,
@@ -617,7 +618,8 @@ qx.Class.define("qx.event.handler.DragDrop", {
           this.__root,
           "pointermove",
           this._onPointermove,
-          this
+          this,
+          true
         );
         this.__manager.addListener(
           this.__root,
