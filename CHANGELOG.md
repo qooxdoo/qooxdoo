@@ -17,8 +17,8 @@ the old format has to accept the ISO format. (#10900)
 
 ## Bugfixes
 
-- A font icon in `qx.ui.basic.Image` no longer moves out of place when its padding changes
-after it was rendered, for example when switching between a light and a dark theme.
+- A font icon in `qx.ui.basic.Image` no longer moves out of place when its padding changes after
+rendering, e.g. when a theme switch resets and re-applies the padding.
 
 - `qx.util.Serializer.toJson` wrote invalid JSON for a string with a control character other than
   `\b`, `\t`, `\n`, `\f` and `\r` (for example U+001C), and for an object key or a regular
