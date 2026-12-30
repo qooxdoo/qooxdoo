@@ -234,7 +234,7 @@ qx.Class.define("qx.ui.embed.Iframe", {
      * @return {Object} Blocker element node
      */
     _createBlockerElement() {
-      var el = new qx.html.Blocker();
+      var el = new qx.html.Blocker(null, null, { stopPointerMove: false });
       el.setStyles({
         zIndex: 20,
         display: "none"

@@ -31,6 +31,12 @@ qx.Class.define("qx.test.ui.embed.Iframe", {
       this.__iframe.destroy();
     },
 
+    testBlockerAllowsPointerMove() {
+      var blocker = this.__iframe._createBlockerElement();
+      this.assertFalse(blocker.hasListener("pointermove", false));
+      blocker.dispose();
+    },
+
     testHiddenSetSourceInitial() {
       this.__iframe.set({
         visibility: "hidden"

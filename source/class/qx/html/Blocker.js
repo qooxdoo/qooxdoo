@@ -29,8 +29,12 @@ qx.Class.define("qx.html.Blocker", {
    * @param backgroundColor {Color?null} the blocker's background color. This
    *    color can be themed and will be resolved by the blocker.
    * @param opacity {Number?0} The blocker's opacity
+   * @param options {Object?} Optional settings
+   * @param options.stopPointerMove {Boolean?true} Whether pointermove events
+   *    should be stopped. Set to false to let them bubble, for example for the
+   *    iframe blocker so drag and drop keeps receiving pointer moves.
    */
-  construct(backgroundColor, opacity) {
+  construct(backgroundColor, opacity, options) {
     var backgroundColor = backgroundColor
       ? qx.theme.manager.Color.getInstance().resolve(backgroundColor)
       : null;
@@ -64,7 +68,9 @@ qx.Class.define("qx.html.Blocker", {
     this.addListener("contextmenu", this._stopPropagation, this);
     this.addListener("pointerdown", this._stopPropagation, this);
     this.addListener("pointerup", this._stopPropagation, this);
-    this.addListener("pointermove", this._stopPropagation, this);
+    if (!options || options.stopPointerMove !== false) {
+      this.addListener("pointermove", this._stopPropagation, this);
+    }
     this.addListener("pointerover", this._stopPropagation, this);
     this.addListener("pointerout", this._stopPropagation, this);
     this.addListener("tap", this._stopPropagation, this);
