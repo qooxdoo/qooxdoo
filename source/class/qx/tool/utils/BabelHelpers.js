@@ -3,6 +3,44 @@ qx.Class.define("qx.tool.utils.BabelHelpers", {
 
   statics: {
     /**
+     * Returns the full name of an ES6 class with the decorator `@qx.define.Class`, which is either
+     * the entry `name` of the argument, or the entry `namespace` followed by the name in the class declaration.
+     * Without both, it is the name that follows from the path of the file, if the class declaration has the
+     * same name as the file.
+     *
+     * @param {Object} classNode AST node of the class
+     * @param {Object?} configNode AST node of the argument of the decorator
+     * @param {String?} fileClassName the full name that follows from the path of the file. Only given for
+     *  classes at the top level of the file, others can not take their name from it
+     * @return {{property: Object?, className: String?}} `property` is the AST node of the entry, null if there
+     *  is none or if it is not valid; `className` is null if the name is missing or can only be computed at runtime
+     */
+    getNativeClassName(classNode, configNode, fileClassName) {
+      const properties = (configNode?.properties || []).filter(
+        ({ type, key, computed }) => type == "ObjectProperty" && !computed && ["name", "namespace"].includes(key.name || key.value)
+      );
+      if (!properties.length) {
+        // Entries which are not visible here may contain a name
+        const isComplete =
+          !configNode || (configNode.type == "ObjectExpression" && configNode.properties.every(({ type }) => type != "SpreadElement"));
+        const matches = classNode.id && classNode.id.name == fileClassName?.split(".").pop();
+        return { property: null, className: isComplete && matches ? fileClassName : null };
+      }
+
+      const property = properties[0];
+      const isNamespace = property && (property.key.name || property.key.value) == "namespace";
+      const literal = property?.value.type == "StringLiteral" ? property.value.value : null;
+
+      if (properties.length != 1 || literal === "" || (isNamespace && !classNode.id)) {
+        return { property: null, className: null };
+      }
+      if (literal === null) {
+        return { property, className: null };
+      }
+      return { property, className: isNamespace ? `${literal}.${classNode.id.name}` : literal };
+    },
+
+    /**
      * Helper method that collapses the MemberExpression into a string
      * @param node
      * @returns {string}

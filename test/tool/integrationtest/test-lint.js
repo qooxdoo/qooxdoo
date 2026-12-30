@@ -387,6 +387,106 @@ test("lint entire project with both config formats", async () => {
   }
 });
 
+test("lint ES6 class with decorators", async () => {
+  await createCompileJsonWithConfig([
+    {
+      requires: ["@qooxdoo/qx/browser"],
+      rules: { "no-unused-vars": "error" }
+    }
+  ]);
+  const content = unused => `@qx.define.Class({ name: "myapp.Decorated" })
+class Decorated extends qx.core.Object {
+  #count = 0;
+
+  @qx.define.Property({ check: "String", init: "" })
+  accessor heading;
+
+  increase() {
+    ${unused}
+    return ++this.#count;
+  }
+}
+`;
+  const file = path.join(myAppDir, "source", "class", "myapp", "Decorated.js");
+  await fsp.writeFile(file, content(""));
+  let result = await testUtils.runCommand(myAppDir, qxCmdPath, "lint", "source/class/myapp/Decorated.js");
+  assert.ok(result.exitCode === 0, testUtils.reportError(result));
+
+  await fsp.writeFile(file, content("const unused = 1;"));
+  result = await testUtils.runCommand(myAppDir, qxCmdPath, "lint", "source/class/myapp/Decorated.js");
+  assert.ok(result.exitCode !== 0, "Other unused variables should still be reported");
+  assert.ok((result.output + result.error).includes("'unused' is assigned a value but never used"));
+});
+
+test("lint with several items with rules in flat config", async () => {
+  const file = path.join(myAppDir, "source", "class", "myapp", "Several.js");
+  await fsp.writeFile(file, `@qx.define.Class()
+class Several extends qx.core.Object {
+  make(factory) {
+    return factory.Widget();
+  }
+}
+`);
+  const lint = async eslintConfig => {
+    await createCompileJsonWithConfig(eslintConfig);
+    const result = await testUtils.runCommand(myAppDir, qxCmdPath, "lint", "source/class/myapp/Several.js");
+    return { exitCode: result.exitCode, output: result.output + result.error };
+  };
+
+  // The second item must not switch `new-cap` or `class-methods-use-this` on again
+  let result = await lint([
+    { requires: ["@qooxdoo/qx/browser"], rules: { "new-cap": "off" } },
+    { rules: { "no-empty": "error" } }
+  ]);
+  assert.ok(result.exitCode === 0, result.output);
+
+  // The shared configuration does not have to be in the first item
+  result = await lint([
+    { rules: { "no-empty": "error" } },
+    { requires: ["@qooxdoo/qx/browser"], rules: { "new-cap": "off" } }
+  ]);
+  assert.ok(result.exitCode === 0, result.output);
+
+  // The project's own rules take precedence, also those of the first item
+  result = await lint([
+    { requires: ["@qooxdoo/qx/browser"], rules: { "new-cap": "off", "class-methods-use-this": "error" } },
+    { rules: { "no-empty": "error" } }
+  ]);
+  assert.ok(result.exitCode !== 0, "class-methods-use-this should be reported");
+  assert.ok(result.output.includes("class-methods-use-this"), result.output);
+});
+
+test("lint does not switch new-cap on, but allows decorators", async () => {
+  const file = path.join(myAppDir, "source", "class", "myapp", "NewCap.js");
+  await fsp.writeFile(file, `@qx.define.Class()
+class NewCap extends qx.core.Object {
+  make(factory) {
+    return factory.Widget();
+  }
+}
+`);
+  const lint = async rules => {
+    await createCompileJsonWithConfig([{ rules }]);
+    const result = await testUtils.runCommand(myAppDir, qxCmdPath, "lint", "source/class/myapp/NewCap.js");
+    return { exitCode: result.exitCode, output: result.output + result.error };
+  };
+
+  let result = await lint({ curly: "error" });
+  assert.ok(result.exitCode === 0, result.output);
+
+  // The only error is the one in the method, with and without options
+  for (const rule of ["error", ["error", { newIsCap: true }], ["error", { capIsNewExceptionPattern: "^other\\." }]]) {
+    result = await lint({ "new-cap": rule });
+    assert.ok(result.exitCode !== 0, "new-cap should be reported");
+    assert.ok(result.output.includes("1 error"), result.output);
+    assert.ok(result.output.includes("NewCap.js:4"), result.output);
+  }
+
+  // The project's own exceptions still apply
+  result = await lint({ "new-cap": ["error", { capIsNewExceptionPattern: "^factory\\." }] });
+  assert.ok(result.exitCode === 0, result.output);
+});
+
 test("cleanup", async () => {
   try {
     await testUtils.deleteRecursive(testDir);

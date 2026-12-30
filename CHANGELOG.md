@@ -1,7 +1,16 @@
 # Upcoming changes
 
+## New features
+
+- Qooxdoo classes can be written as ES6 classes, with the decorators `@qx.define.Class`,
+  `@qx.define.Property`, `@qx.define.Object` and `@qx.define.Anno` for what the language
+  does not offer. The name of the class follows from the path of the file. In debug mode, a field
+  which hides a property is reported as an error. See [ES6 classes](docs/core/es6_classes.md).
+
 ## Fixes
 
+- The compiler translates `super` in a call of `qx.Class.define` or `qx.Mixin.define` inside of
+  a method of an ES6 class.
 - `qx.ui.table.Table` shows its rows in the new height when `rowHeight` changes, also when a theme
   sets it.
 - The compiler crashed with `Cannot read properties of undefined (reading 'replace')` on

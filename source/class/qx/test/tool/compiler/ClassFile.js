@@ -53,7 +53,7 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
      * @returns {Object}
      */
     __createMetaDb() {
-      const knownClasses = ["qx.Class", "qx.core.Object", "qx.data.Array", "qx.application.Standalone", "qx.ui.container.Composite", "my.application.control.EditableList", "some.Class"];
+      const knownClasses = ["qx.Class", "qx.core.Object", "qx.data.Array", "qx.application.Standalone", "qx.ui.container.Composite", "my.application.control.EditableList", "some.Class", "qx.define", "my.MMixin"];
       const known = {};
       const packages = {};
       for (let cls of knownClasses) {
@@ -90,13 +90,14 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
     /**
      * Compiles a fixture class.
      * @param {String} className the fixture class name (also its filename stem)
-     * @returns {{classFile: qx.tool.compiler.ClassFile, dbClassInfo: Object, markerIds: String[]}}
+     * @param {String?} fullName the full name of the class, if it differs from `className`
+     * @returns {{classFile: qx.tool.compiler.ClassFile, dbClassInfo: Object, markerIds: String[], code: String}}
      */
-    __compileFixture(className) {
+    __compileFixture(className, fullName = className) {
       const fs = require("fs");
       const path = require("path");
       let filename = path.join("unittest", "compiler", className + ".js");
-      return this.__compileSource(className, fs.readFileSync(filename, "utf8"), filename);
+      return this.__compileSource(fullName, fs.readFileSync(filename, "utf8"), filename);
     },
 
     /**
@@ -419,6 +420,124 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
       this.assertArrayEquals(["foo"], Object.keys(metaData.properties));
       this.assertEquals("String", metaData.properties.foo.check);
       this.assertArrayEquals(["changeFoo"], Object.keys(metaData.events));
+    },
+
+    // ES6 classes with the decorator `@qx.define.Class` are Qooxdoo classes
+    "test ES6 class with decorators"() {
+      this.__assertNoUnresolved("decoratedClass");
+      let { classFile, dbClassInfo, markerIds } = this.__compileFixture("decoratedClass");
+      this.assertJsonEquals([], markerIds);
+      this.assertEquals("qx.core.Object", dbClassInfo.extends);
+      this.assertArrayEquals(["my.MMixin"], dbClassInfo.include);
+      this.assertTrue(dbClassInfo.dependsOn["qx.core.Object"].load);
+      this.assertTrue(dbClassInfo.dependsOn["qx.define"].load);
+      this.assertTrue(dbClassInfo.dependsOn["my.MMixin"].load);
+      // Used in the arguments of a decorator, which are evaluated when the class is loaded
+      this.assertTrue(dbClassInfo.dependsOn["some.Class"].load);
+      this.assertTrue(!dbClassInfo.dependsOn["qx.data.Array"].load);
+
+      let meta = classFile.getOuterClassMeta();
+      this.assertEquals("decoratedClass", meta.className);
+      this.assertArrayEquals(["heading", "item"], Object.keys(meta.properties));
+      this.assertEquals("String", meta.properties.heading.check);
+      this.assertEquals("none", meta.properties.heading.defaultValue);
+      this.assertTrue(meta.properties.item.allowNull);
+    },
+
+    // `this.base` relies on `qx.Class.define`
+    "test this.base in an ES6 class"() {
+      this.__assertMarker(this.__compileFixture("decoratedClassBase").markerIds, "compiler.baseInNativeClass");
+    },
+
+    "test ES6 class without a name that differs from the file"() {
+      let { dbClassInfo, markerIds } = this.__compileFixture("decoratedClassNoName");
+      this.__assertMarker(markerIds, "compiler.missingNativeClassName");
+      this.assertTrue(dbClassInfo.fatalCompileError);
+    },
+
+    "test ES6 class with the name of the file"() {
+      ["DecoratedClassFromFile", "DecoratedClassFromFileEmpty"].forEach(name => {
+        let { classFile, dbClassInfo, markerIds } = this.__compileFixture(name, "deco.names." + name);
+        this.assertJsonEquals([], markerIds);
+        this.assertTrue(!dbClassInfo.fatalCompileError);
+        this.assertEquals("deco.names." + name, classFile.getOuterClassMeta().className);
+      });
+    },
+
+    // Only a class at the top level can take its name from the file
+    "test ES6 class inside of a function without a name"() {
+      let { dbClassInfo, markerIds } = this.__compileFixture("DecoratedClassInner");
+      this.__assertMarker(markerIds, "compiler.missingNativeClassName");
+      this.assertTrue(dbClassInfo.fatalCompileError);
+    },
+
+    // `super` works in ES6 classes natively, but has to be translated in a definition inside of one
+    "test super in definitions inside of ES6 classes"() {
+      ["DecoratedClassWithDefinitions", "plainClassWithDefinition"].forEach(name => {
+        let { code, markerIds } = this.__compileFixture(name);
+        this.assertJsonEquals([], markerIds);
+        // Babel has replaced the native `super`, because the test compiles for old browsers
+        this.assertTrue(/_superPropGet\(\w+, "own"/.test(code), "`super` of the ES6 class should be kept in " + name);
+        this.assertFalse(/super\(\);|_superPropGet\(\w+, "hello"/.test(code), "`super` should be translated in " + name);
+        this.assertTrue(code.includes("my.Inner.superclass.prototype.hello.call(this)"));
+      });
+    },
+
+    async "test ES6 class with the name of the file (meta data)"() {
+      const path = require("path");
+      let dir = path.join("unittest", "compiler");
+      for (let name of ["DecoratedClassFromFile", "DecoratedClassFromFileEmpty"]) {
+        let metaData = await new qx.tool.compiler.meta.StdClassParser().parse(".", "unittest", path.join(dir, name + ".js"));
+        this.assertEquals("compiler." + name, metaData.className);
+        this.assertEquals("qx.core.Object", metaData.superClass);
+      }
+    },
+
+    "test ES6 class with a namespace"() {
+      let { classFile, dbClassInfo, markerIds } = this.__compileFixture(
+        "decoratedClassNamespace",
+        "deco.names.DecoratedClassNamespace"
+      );
+      this.assertJsonEquals([], markerIds);
+      this.assertTrue(!dbClassInfo.fatalCompileError);
+      this.assertEquals("deco.names.DecoratedClassNamespace", classFile.getOuterClassMeta().className);
+      this.__assertNoUnresolved("decoratedClassNamespace");
+    },
+
+    "test ES6 class with both a name and a namespace"() {
+      let { dbClassInfo, markerIds } = this.__compileFixture("decoratedClassNameAndNamespace");
+      this.__assertMarker(markerIds, "compiler.missingNativeClassName");
+      this.assertTrue(dbClassInfo.fatalCompileError);
+    },
+
+    async "test ES6 class with a namespace (meta data)"() {
+      const path = require("path");
+      let dir = path.join("unittest", "compiler");
+      let metaData = await new qx.tool.compiler.meta.StdClassParser().parse(".", dir, path.join(dir, "decoratedClassNamespace.js"));
+      this.assertEquals("deco.names.DecoratedClassNamespace", metaData.className);
+    },
+
+    async "test ES6 class with decorators (meta data)"() {
+      const path = require("path");
+      let dir = path.join("unittest", "compiler");
+      let metaData = await new qx.tool.compiler.meta.StdClassParser().parse(".", dir, path.join(dir, "decoratedClass.js"));
+      this.assertEquals("class", metaData.type);
+      this.assertEquals("decoratedClass", metaData.className);
+      this.assertEquals("qx.core.Object", metaData.superClass);
+      this.assertArrayEquals(["my.MMixin"], metaData.mixins);
+      this.assertArrayEquals(["saved"], Object.keys(metaData.events));
+      this.assertArrayEquals(["heading", "item"], Object.keys(metaData.properties));
+      this.assertEquals("String", metaData.properties.heading.check);
+      this.assertEquals('"none"', metaData.properties.heading.init);
+      this.assertTrue(metaData.properties.item.nullable);
+      this.assertArrayEquals(["heading", "items"], metaData.construct.params.map(param => param.name.replace(/^\.\.\./, "")));
+      this.assertArrayEquals(["getCount", "_applyHeading"], Object.keys(metaData.members));
+      this.assertEquals("protected", metaData.members._applyHeading.access);
+      this.assertArrayEquals(["new some.Class()"], metaData.members.getCount.annotation);
+      this.assertArrayEquals(["LIMIT", "getCreated"], Object.keys(metaData.statics));
+      this.assertEquals("10", metaData.statics.LIMIT.init);
+      this.assertTrue(!!metaData.destruct);
+      this.assertTrue(metaData.uses.includes("qx.data.Array"));
     },
 
     /**
