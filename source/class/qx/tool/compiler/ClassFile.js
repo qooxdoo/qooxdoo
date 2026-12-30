@@ -249,6 +249,7 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
     this.__compileConfig.getIgnores().forEach(s => this.addIgnore(s));
     this.__globalSymbols = {};
     this.__privates = {};
+    this.__privatesByCode = new Map();
     this.__blockedPrivates = {};
     this.__privateMangling = this.__compileConfig.getManglePrivates();
     this.__manglePrefix = manglePrefix;
@@ -295,6 +296,10 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
     __sourceFilename: null,
     __globalSymbols: null,
     __privates: null,
+
+    /** {Map} original names of the privates, indexed by the encoded name */
+    __privatesByCode: null,
+
     __blockedPrivates: null,
     __externals: null,
     __commonjsModules: null,
@@ -708,53 +713,62 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
         return jsdoc;
       }
 
-      function enterFunction(path, node, idNode) {
+      /**
+       * Declares all variables which are bound by a function parameter, a variable declaration
+       * or a catch clause.  Destructuring patterns can be nested to any depth, eg `[[a], { b = 1 }]`
+       *
+       * @param node {Object|null} the AST node of the identifier or pattern
+       */
+      function declarePattern(node) {
+        // holes, as in `[, b]`, are null elements
+        if (!node) {
+          return;
+        }
+        switch (node.type) {
+          case "Identifier":
+            t.addDeclaration(node.name);
+            break;
+
+          case "ObjectPattern":
+            node.properties.forEach(declarePattern);
+            break;
+
+          case "ObjectProperty":
+            declarePattern(node.value);
+            break;
+
+          case "ArrayPattern":
+            node.elements.forEach(declarePattern);
+            break;
+
+          case "AssignmentPattern":
+            declarePattern(node.left);
+            break;
+
+          case "RestElement":
+            declarePattern(node.argument);
+            break;
+
+          default:
+            t.addMarker("testForFunctionParameterType", node.loc, node.type);
+        }
+      }
+
+      function enterFunction(path, node) {
         node = node || path.node;
-        idNode = idNode || node.id || null;
+        let idNode = node.id || null;
 
         let isClassMember =
           t.__classMeta &&
           t.__classMeta._topLevel &&
           t.__classMeta._topLevel.keyName == "members" &&
           path.parentPath.parentPath.parentPath == t.__classMeta._topLevel.path;
-        // The key of a method may also be a string, computed or a private name
-        if (idNode && idNode.type != "Identifier") {
-          idNode = null;
-        }
         if (idNode) {
           t.addDeclaration(idNode.name);
         }
         t.pushScope(idNode ? idNode.name : null, node, isClassMember);
 
-        function addDecl(param) {
-          if (param.type == "AssignmentPattern") {
-            addDecl(param.left);
-          } else if (param.type == "RestElement") {
-            t.addDeclaration(param.argument.name);
-          } else if (param.type == "Identifier") {
-            t.addDeclaration(param.name);
-          } else if (param.type == "ArrayPattern") {
-            // holes, as in `([, b]) => b`, are null elements
-            param.elements.forEach(elem => {
-              if (elem) {
-                addDecl(elem);
-              }
-            });
-          } else if (param.type == "ObjectPattern") {
-            param.properties.forEach(prop => {
-              if (prop.type == "RestElement") {
-                addDecl(prop);
-              } else {
-                addDecl(prop.value);
-              }
-            });
-          } else {
-            t.addMarker("testForFunctionParameterType", node.loc, param.type);
-          }
-        }
-        node.params.forEach(param => {
-          addDecl(param);
-        });
+        node.params.forEach(declarePattern);
         checkNodeJsDocDirectives(node);
 
         if (node.key?.name === "_createQxObjectImpl" && node.type !== "ClassMethod" && t.__classMeta.type !== "interface") {
@@ -1599,7 +1613,9 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
         }
       };
 
-      // Methods of ES6 classes. Note that AST Explorer calls this MethodDefinition, not ClassMethod
+      // Methods of ES6 classes. Note that AST Explorer calls this MethodDefinition, not ClassMethod.
+      // The key of a method is not declared: it is not a variable, and it can be a string, a number
+      // or an expression
       const NATIVE_METHOD_VISITOR = {
         enter(path) {
           let node = path.node;
@@ -1620,7 +1636,7 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
               makeMeta(section, keyName, node);
             }
           }
-          enterFunction(path, node, node.key);
+          enterFunction(path, node);
         },
         exit(path) {
           exitFunction(path);
@@ -1844,6 +1860,7 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
             ForStatement: 1,
             TemplateLiteral: 1,
             AwaitExpression: 1,
+            YieldExpression: 1,
             DoWhileStatement: 1,
             ForOfStatement: 1,
             TaggedTemplateExpression: 1,
@@ -2345,30 +2362,6 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
           exit(path) {
             checkNodeJsDocDirectives(path.node);
             path.node.declarations.forEach(decl => {
-              const scanIdsRecursively = node => {
-                if (!node) {
-                  return;
-                }
-                // Object destructuring `var {a,b} = {...}`
-                if (node.type == "ObjectPattern") {
-                  node.properties.forEach(scanIdsRecursively);
-                  // Array destructuring `var [a,b] = [...]`
-                } else if (node.type == "ArrayPattern") {
-                  node.elements.forEach(element => scanIdsRecursively(element));
-                } else if (node.type == "RestElement") {
-                  t.addDeclaration(node.argument.name);
-                } else if (node.type == "AssignmentPattern") {
-                  t.addDeclaration(node.left.name);
-                } else if (node.type == "ObjectProperty") {
-                  scanIdsRecursively(node.value);
-                } else if (node.type == "Identifier") {
-                  t.addDeclaration(node.name);
-                } else if (node.type == "AssignmentExpression") {
-                  t.addDeclaration(node.left.name);
-                } else {
-                  qx.tool.compiler.Console.warn(`Unknown variable declaration pattern: ${node.type}`, node.loc);
-                }
-              };
               // Simple `var x` form
               if (decl.id.type == "Identifier") {
                 let value = null;
@@ -2381,37 +2374,9 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
                 }
                 t.addDeclaration(decl.id.name, value);
 
-                // Object destructuring `var {a,b} = {...}`
-              } else if (decl.id.type == "ObjectPattern") {
-                decl.id.properties.forEach(prop => {
-                  if (prop.type == "RestElement") {
-                    t.addDeclaration(prop.argument.name);
-                  } else if (prop.value.type == "AssignmentPattern") {
-                    t.addDeclaration(prop.value.left.name);
-                  } else {
-                    t.addDeclaration(prop.value.name);
-                  }
-                });
-
-                // Array destructuring `var [a,b] = [...]`
-              } else if (decl.id.type == "ArrayPattern") {
-                decl.id.elements.forEach(prop => {
-                  if (prop) {
-                    if (prop.type == "AssignmentPattern") {
-                      t.addDeclaration(prop.left.name);
-                    } else if (prop.type == "RestElement") {
-                      t.addDeclaration(prop.argument.name);
-                    } else if (prop.type == "ObjectPattern") {
-                      for (let objectProperty of prop.properties) {
-                        t.addDeclaration(objectProperty.value.name);
-                      }
-                    } else {
-                      t.addDeclaration(prop.name);
-                    }
-                  }
-                });
+                // Destructuring, eg `var {a,b} = {...}` or `var [a,b] = [...]`
               } else {
-                scanIdsRecursively(decl.id);
+                declarePattern(decl.id);
               }
             });
           }
@@ -2428,9 +2393,7 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
         CatchClause: {
           enter(path) {
             t.pushScope(null, path.node);
-            if (path.node.param) {
-              t.addDeclaration(path.node.param.name);
-            }
+            declarePattern(path.node.param);
           },
           exit(path) {
             t.popScope(path.node);
@@ -2507,7 +2470,7 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
       var unresolved = scope.unresolved;
 
       for (var name in old.unresolved) {
-        if (scope.vars[name]) {
+        if (scope.vars[this.decodePrivate(name)]) {
           continue;
         }
         var entry = unresolved[name];
@@ -2543,22 +2506,28 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
      * Adds a variable declaration to the current scope; if the symbol was
      * previously "unresolved" it is removed from the unresolved list
      *
+     * An encoded private is also declared by its original name, which is the name used to look up
+     * declarations.  Function, class, parameter and catch names are declared before the `Identifier`
+     * visitor has encoded them, and encoding a name here would also encode strings with the same text,
+     * which come later and would otherwise block the encoding
+     *
      * @param name {String} the name of the variabvle being declared
      * @param valueName {String} the value to assign to the variable
      */
     addDeclaration(name, valueName) {
-      if (this.__scope.vars[name] === undefined) {
-        this.__scope.vars[name] = valueName || true;
-        var unresolved = this.__scope.unresolved;
-        delete unresolved[name];
-        // Escape special regex characters and anchor to start of string
-        // to prevent "x" from matching "qx.foo" (only match "x.foo")
-        var escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        var re = new RegExp("^" + escapedName + "\\.");
-        for (var tmp in unresolved) {
-          if (re.test(tmp)) {
-            delete unresolved[tmp];
-          }
+      var vars = this.__scope.vars;
+      if (vars[name] === undefined) {
+        vars[name] = valueName || true;
+      }
+      name = this.decodePrivate(name);
+      if (vars[name] === undefined) {
+        vars[name] = true;
+      }
+      // Compare the whole first segment, to prevent "x" from matching "qx.foo" (only match "x" and "x.foo")
+      var unresolved = this.__scope.unresolved;
+      for (var tmp in unresolved) {
+        if (this.decodePrivate(tmp.split(".")[0]) === name) {
+          delete unresolved[tmp];
         }
       }
     },
@@ -2575,6 +2544,7 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
       if (pos > -1) {
         name = name.substring(0, pos);
       }
+      name = this.decodePrivate(name);
       for (var tmp = this.__scope; tmp; tmp = tmp.parent) {
         if (tmp.vars[name] !== undefined) {
           return true;
@@ -2672,8 +2642,19 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
         } else {
           coded = this.__privates[name] = this.__manglePrefix + Object.keys(this.__privates).length;
         }
+        this.__privatesByCode.set(coded, name);
       }
       return coded;
+    },
+
+    /**
+     * Returns the original name of a private symbol which was encoded by `encodePrivate`
+     *
+     * @param name {String} symbol name, encoded or not
+     * @return {String} the original name
+     */
+    decodePrivate(name) {
+      return this.__privatesByCode.get(name) || name;
     },
 
     /**

@@ -32,15 +32,16 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
   members: {
     /**
      * Builds a minimal `ClassFileConfig` sufficient for scope analysis.
+     * @param {String} [manglePrivates] "off" (the default), "readable" or "unreadable"
      * @returns {qx.tool.compiler.ClassFileConfig}
      */
-    __createConfig() {
+    __createConfig(manglePrivates = "off") {
       const CF = qx.tool.compiler.ClassFile;
       let config = new qx.tool.compiler.ClassFileConfig();
       config.setBabelConfig({});
       config.setEnvironment({});
       config.setApplicationTypes(["node"]);
-      config.setManglePrivates("off");
+      config.setManglePrivates(manglePrivates);
       config.setSymbols([...CF.QX_GLOBALS, ...CF.COMMON_GLOBALS, ...CF.BROWSER_GLOBALS]);
       return config;
     },
@@ -96,12 +97,23 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
       const fs = require("fs");
       const path = require("path");
       let filename = path.join("unittest", "compiler", className + ".js");
-      let src = fs.readFileSync(filename, "utf8");
-      let classFile = new qx.tool.compiler.ClassFile(this.__createMetaDb(), this.__createConfig(), fullName, "");
+      return this.__compileSource(fullName, fs.readFileSync(filename, "utf8"), filename);
+    },
+
+    /**
+     * Compiles the source code of a class.
+     * @param {String} className name of the class which is defined in `src`
+     * @param {String} src the source code
+     * @param {String} filename the filename to report
+     * @param {String} [manglePrivates] "off" (the default), "readable" or "unreadable"
+     * @returns {{classFile: qx.tool.compiler.ClassFile, code: String, dbClassInfo: Object, markerIds: String[]}}
+     */
+    __compileSource(className, src, filename, manglePrivates) {
+      let classFile = new qx.tool.compiler.ClassFile(this.__createMetaDb(), this.__createConfig(manglePrivates), className, "__P_1_");
       let result = classFile.compile(src, filename);
       let dbClassInfo = (result && result.dbClassInfo) || {};
       let markerIds = (dbClassInfo.markers || []).map(marker => marker.msgId);
-      return { classFile, dbClassInfo, markerIds, code: result?.code };
+      return { classFile, code: result && result.code, dbClassInfo, markerIds };
     },
 
     /**
@@ -112,6 +124,94 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
     __unresolvedSymbolsFor(className) {
       let unresolved = this.__compileFixture(className).dbClassInfo.unresolved || [];
       return unresolved.map(item => item.name);
+    },
+
+    /**
+     * Compiles a method for each destructuring pattern and asserts that the pattern declares
+     * all of its bindings (`a`, `b` and `c`).  The patterns are source code strings, because this
+     * class is itself compiled by the compiler under test.
+     * @param {Function} getBody called with the pattern and an expression which uses all of
+     *  its bindings, returns the body of a method which has the parameter `src`
+     */
+    __assertPatternsResolve(getBody) {
+      const PATTERNS = [
+        // not nested
+        "[a, b]",
+        "[, a]",
+        "[a, , b]",
+        "[a = 1, ...b]",
+        "{ a, x: b }",
+        "{ a = 1, ...b }",
+        // array in array
+        "[[a], b]",
+        "[[, a], [b, [c]]]",
+        "[[a] = [], b]",
+        "[a, ...[b, c]]",
+        // object in array
+        "[{ a }, b]",
+        "[{ a = 1, x: b }]",
+        "[{ a, ...b }]",
+        "[{ a } = {}]",
+        // array and object in object
+        "{ x: { a, y: { b } } }",
+        "{ x: [a, [b]] }",
+        "{ x: [a] = [], y: { b } = {} }"
+      ];
+
+      let bodies = PATTERNS.map(pattern => {
+        let bindings = ["a", "b", "c"].filter(name => new RegExp("\\b" + name + "\\b").test(pattern));
+        return getBody(pattern, "[" + bindings.map(name => name + ".foo").join(", ") + "]");
+      });
+      this.__assertBodiesResolve(bodies);
+    },
+
+    /**
+     * Compiles a method for each body and asserts that there are no unresolved symbols and no markers.
+     * @param {String[]} bodies source code of the method bodies, the method has the parameter `src`
+     * @param {String} [manglePrivates] "off" (the default), "readable" or "unreadable"
+     */
+    __assertBodiesResolve(bodies, manglePrivates) {
+      let failures = [];
+      for (let body of bodies) {
+        try {
+          let { unresolved, markerIds } = this.__compileBody(body, manglePrivates);
+          if (unresolved.length || markerIds.length) {
+            failures.push(body + " => unresolved: " + JSON.stringify(unresolved) + ", markers: " + JSON.stringify(markerIds));
+          }
+        } catch (ex) {
+          failures.push(body + " => " + ex.message);
+        }
+      }
+      this.assertEquals(0, failures.length, "not handled:\n" + failures.join("\n"));
+    },
+
+    /**
+     * Compiles a class with a single method.
+     * @param {String} body source code of the method body, the method has the parameter `src`
+     * @param {String} [manglePrivates] "off" (the default), "readable" or "unreadable"
+     * @returns {{code: String, dbClassInfo: Object, unresolved: String[], markerIds: String[]}} `unresolved` has
+     *  the names of the unresolved symbols
+     */
+    __compileBody(body, manglePrivates) {
+      let src = 'qx.Class.define("singleMethod", { members: { __priv() {}, main(src) { ' + body + " } } });";
+      let { code, dbClassInfo, markerIds } = this.__compileSource("singleMethod", src, "singleMethod.js", manglePrivates);
+      return { code, dbClassInfo, unresolved: (dbClassInfo.unresolved || []).map(item => item.name), markerIds };
+    },
+
+    /**
+     * Runs the generated code of a class from `__compileBody`.
+     * @param {String} code the generated code
+     * @param {Object} src the argument for the method
+     * @returns {Object} the return value of the method
+     */
+    __runBody(code, src) {
+      let members;
+      let fakeQx = {
+        Bootstrap: { executePendingDefers() {} },
+        Class: { define: (className, def) => (members = def.members) }
+      };
+      new Function("qx", "singleMethod", code)(fakeQx, {});
+      return members.main(src);
     },
 
     /**
@@ -177,6 +277,115 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
     // the AST and used to crash the scope analysis.
     "test array destructuring parameter with holes"() {
       this.__assertNoUnresolved("arrayDestructuringHole");
+    },
+
+    // Nested patterns used to crash the scope analysis with "Cannot read properties of
+    // undefined (reading 'replace')", depending on where the pattern was used.
+    "test destructuring in a variable declaration"() {
+      this.__assertPatternsResolve((pattern, use) => "const " + pattern + " = src; return " + use + ";");
+    },
+
+    "test destructuring in a for-of loop"() {
+      this.__assertPatternsResolve((pattern, use) => "for (const " + pattern + " of src) { this.log(" + use + "); }");
+    },
+
+    "test destructuring in function parameters"() {
+      this.__assertPatternsResolve((pattern, use) => "return src.map((" + pattern + ") => " + use + ");");
+    },
+
+    "test destructuring in a catch clause"() {
+      this.__assertPatternsResolve((pattern, use) => "try { src(); } catch (" + pattern + ") { this.log(" + use + "); }");
+    },
+
+    // The name of a method in an ES6 class is not a variable.  Declaring it crashed with "Cannot read
+    // properties of undefined (reading 'replace')" for keys which are not a plain identifier.
+    "test ES6 class methods with string, number and computed keys"() {
+      this.__assertBodiesResolve([
+        "class A { 'foo'(p) { return p.x; } } return A;",
+        "class A { static 'foo-bar'(p) { return p.x; } } return A;",
+        "class A { 1(p) { return p.x; } } return A;",
+        "class A { *[Symbol.iterator]() { yield 1; } } return A;",
+        "class A { [src.name]([[p]]) { return p.x; } } return A;",
+        "return class { get [Symbol.toStringTag]() { return this.x; } set 'y'(p) { this.x = p.x; } };",
+        "class A { constructor(p) { this.x = p.x; } foo(p) { return p.x; } } return A;"
+      ]);
+    },
+
+    "test ES6 class method names are not variables"() {
+      this.assertArrayEquals(["foo.x"], this.__compileBody("class A { foo() {} } return foo.x;").unresolved);
+      this.assertArrayEquals(["foo.x"], this.__compileBody("class A { [foo.x]() {} } return foo.x;").unresolved);
+    },
+
+    // Names which are declared before the compiler has renamed them were reported as unresolved,
+    // because the references to them use the mangled name.
+    "test private names are declared when privates are mangled"() {
+      const BODIES = [
+        "return src.map(__a => __a.x);",
+        "return src.map(function (__a, ...__b) { return __a.x + __b.x; });",
+        "return src.map(([{ __a, x: [__b = 1] }]) => __a.x + __b.x);",
+        "return src.map((__a = this.__priv, __b) => __a.x + __b.x);",
+        "try { src(); } catch (__e) { this.log(__e.x); }",
+        "try { src(); } catch ({ x: [__e] }) { this.log(__e.x); }",
+        "function __f(p) { return p.x; } return __f(src) + __f.x;",
+        "return __f(src); function __f(p) { return p.x; }",
+        "return function __f(p) { return p ? __f(p.x) : 0; };",
+        "class __A {} return new __A().x;",
+        "class A { foo(__a) { return __a.x; } } return A;",
+        "const __a = src, [[__b], { __c }] = src; return __a.x + __b.x + __c.x;"
+      ];
+      for (let manglePrivates of ["off", "readable", "unreadable"]) {
+        this.__assertBodiesResolve(BODIES, manglePrivates);
+      }
+    },
+
+    // A string which comes before the first use of the name blocks the mangling of that name.  Declaring
+    // the name must not change that, otherwise the string is mangled as well and the generated code
+    // reads another property.  The arguments are JSON, because the compiler would mangle names in this class.
+    "test declaring a private name does not mangle strings"() {
+      const CASES = [
+        ["return src.map(({ '__typename': __typename, id }) => __typename + id);", '[{"__typename":"a","id":1}]', ["a1"]],
+        ["return src.map(function ({ ['__typename']: __typename }) { return __typename; });", '[{"__typename":"a"}]', ["a"]],
+        ["return ((a = '__b', __b) => a + __b)(undefined, src);", "0", "__b0"],
+        ["try { throw src; } catch ({ '__code': __code }) { return __code; }", '{"__code":7}', 7],
+        ["const { '__typename': __typename } = src; return __typename;", '{"__typename":"a"}', "a"]
+      ];
+      for (let [body, json, expected] of CASES) {
+        for (let manglePrivates of ["off", "readable", "unreadable"]) {
+          let { code, unresolved, markerIds } = this.__compileBody(body, manglePrivates);
+          this.assertJsonEquals(expected, this.__runBody(code, JSON.parse(json)), manglePrivates + ": " + body);
+          this.assertArrayEquals([], unresolved);
+          this.assertArrayEquals(manglePrivates == "off" ? [] : ["qx.tool.compiler.class.blockedMangle"], markerIds);
+        }
+      }
+    },
+
+    // The compiler follows `var that = this` to find calls to `this.base()`, `this.tr()` etc.  A parameter,
+    // function or `catch` variable of the same name must not hide the alias
+    "test alias of this is followed when privates are mangled"() {
+      const BODIES = [
+        "var that = this; return () => that.tr('hello');",
+        "return function (__a) { var __a = this; var b = __a; return b.tr('hello'); };",
+        "function __a() {} var __a = this; var b = __a; return b.tr('hello');",
+        "try { src(); } catch (__a) { var __a = this; var b = __a; return b.tr('hello'); }"
+      ];
+      for (let body of BODIES) {
+        for (let manglePrivates of ["readable", "unreadable"]) {
+          let { dbClassInfo } = this.__compileBody(body, manglePrivates);
+          let msgids = (dbClassInfo.translations || []).map(entry => entry.msgid);
+          this.assertArrayEquals(["hello"], msgids, manglePrivates + ": " + body);
+        }
+      }
+    },
+
+    // A call to a private method without `this.` must still be reported
+    "test unknown private names are reported when privates are mangled"() {
+      for (let body of ["__priv();", "src.map(__a => __priv(__a));", "try { src(); } catch (__e) { } __e.x();"]) {
+        for (let manglePrivates of ["off", "readable", "unreadable"]) {
+          let { unresolved, markerIds } = this.__compileBody(body, manglePrivates);
+          this.assertEquals(1, unresolved.length, manglePrivates + ": " + body + " => " + JSON.stringify(unresolved));
+          this.__assertMarker(markerIds, "symbol.unresolved");
+        }
+      }
     },
 
     // A spread in theme `aliases` / `meta` cannot be evaluated at compile time; it used to

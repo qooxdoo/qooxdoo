@@ -3,12 +3,24 @@
   "targets": [
     {
       "type": "source",
-      "outputPath": "compiled/source",
+      "outputPath": "compiled/compiler",
       "application-types": ["compiler"]
     },
     {
       "type": "source",
-      "outputPath": "compiled/source"
+      "outputPath": "compiled/server",
+      "application-types": ["node"]
+    },
+    {
+      "type": "build",
+      "outputPath": "compiled/compiler.build",
+      "application-types": ["compiler"]
+    },
+    {
+      "type": "build",
+      "outputPath": "compiled/server.build",
+      "deployPath": "deploy/server",
+      "application-types": ["node"]
     }
   ],
   "defaultTarget": "source",
