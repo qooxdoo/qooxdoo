@@ -294,13 +294,8 @@ qx.Class.define("qx.ui.basic.Image", {
           top: (this.getPaddingTop() || 0) + "px",
           left: (this.getPaddingLeft() || 0) + "px"
         });
-      } else if (this.__getMode() === "font") {
-        let bounds = this.getBounds() || {};
-        element.setStyles({
-          top: (bounds.top || 0) + (this.getPaddingTop() || 0) + "px",
-          left: (bounds.left || 0) + (this.getPaddingLeft() || 0) + "px"
-        });
-      } else {
+      } else if (this.__getMode() !== "font") {
+        // a font icon is text, the CSS padding set by the superclass is enough
         element.setPadding(
           this.getPaddingLeft() || 0,
           this.getPaddingTop() || 0

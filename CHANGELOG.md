@@ -11,6 +11,8 @@
 - `qx es6ify` wrote the name of an inner function into the `super` call, for example `super.webkit()` in
   `qx.core.Environment.select`. It now writes the name of the class member.
 - `super.foo.call(this, ...)` and `super.foo.apply(this, ...)` passed wrong arguments.
+- A font icon in `qx.ui.basic.Image` no longer moves out of place when its padding changes after
+  rendering, e.g. when a theme switch resets and re-applies the padding.
 - `qx.ui.table.Table` shows its rows in the new height when `rowHeight` changes, also when a theme
   sets it.
 - The compiler crashed with `Cannot read properties of undefined (reading 'replace')` on
