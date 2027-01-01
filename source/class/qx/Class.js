@@ -915,23 +915,26 @@ qx.Bootstrap.define("qx.Class", {
 
           // Allow base calls. The base of a mixin member is never the class member which overrides it
           let baseMembers = isOwnMember ? clazz.$$superMembers : clazz.prototype;
-          if (isOwnMember || key in baseMembers) {
+          if (key in baseMembers) {
             if (patch && typeof member == "function") {
               member.self = clazz;
             }
             member.base = baseMembers[key];
-            // Fix: per-mixin-per-class storage to prevent clobbering when the same mixin
-            // is included/patched into multiple classes, or when multiple mixins override
-            // the same method in the same class.
-            if (mixin) {
-              if (!clazz.$mixinBases) {
-                clazz.$mixinBases = new Map();
-              }
-              if (!clazz.$mixinBases.has(mixin)) {
-                clazz.$mixinBases.set(mixin, {});
-              }
-              clazz.$mixinBases.get(mixin)[key] = baseMembers[key];
+          }
+
+          // Fix: per-mixin-per-class storage to prevent clobbering when the same mixin
+          // is included/patched into multiple classes, or when multiple mixins override
+          // the same method in the same class.
+          // A base in the superclass is not stored, because the superclass can still be changed
+          // with `qx.Class.patch` or `qx.Class.include`; `qx.Mixin.baseClassMethod` looks it up.
+          if (mixin && Object.prototype.hasOwnProperty.call(baseMembers, key)) {
+            if (!clazz.$mixinBases) {
+              clazz.$mixinBases = new Map();
             }
+            if (!clazz.$mixinBases.has(mixin)) {
+              clazz.$mixinBases.set(mixin, {});
+            }
+            clazz.$mixinBases.get(mixin)[key] = baseMembers[key];
           }
 
           // Create the storage for this member
@@ -1157,8 +1160,9 @@ qx.Bootstrap.define("qx.Class", {
         return;
       }
 
-      // Attach content
-      let list = qx.Mixin.flatten([mixin]);
+      // Attach content, except for included mixins which the class already has: adding their members again would
+      // replace overrides in the superclass, and would make the mixin its own base
+      let list = qx.Mixin.flatten([mixin]).filter((entry, index, all) => all.indexOf(entry) === index && !this.hasMixin(clazz, entry));
       list.forEach(entry => {
         // Attach events
         if (entry.$$events) {
