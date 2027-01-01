@@ -2,6 +2,8 @@
 
 ## Fixes
 
+- `qx compile` sometimes stopped with `Failed to load ... Unexpected end of JSON input`, because it read
+  the information about a class while it was still writing it.
 - A font icon in `qx.ui.basic.Image` no longer moves out of place when its padding changes after
   rendering, e.g. when a theme switch resets and re-applies the padding.
 - `qx.ui.table.Table` shows its rows in the new height when `rowHeight` changes, also when a theme
