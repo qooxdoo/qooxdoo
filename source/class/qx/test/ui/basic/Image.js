@@ -452,6 +452,39 @@ qx.Class.define("qx.test.ui.basic.Image", {
       }
     },
 
+    /**
+     * The padding of a font icon is rendered as CSS padding. It must not move
+     * the element as well, because the layout only writes the position again
+     * when the bounds change.
+     */
+    testChangePaddingOfFontIconKeepsPosition() {
+      this._initWebFont();
+
+      let image = new qx.ui.basic.Image("@FontAwesome/heart");
+      this.addAutoDispose(image);
+      image.set({ paddingLeft: 8, paddingTop: 4 });
+      this.getRoot().add(image, { left: 50, top: 20 });
+      this.flush();
+
+      let check = (paddingLeft, paddingTop) => {
+        let style = image.getContentElement().getDomElement().style;
+        this.assertEquals(paddingLeft + "px", style.paddingLeft);
+        this.assertEquals(paddingTop + "px", style.paddingTop);
+        this.assertEquals("50px", style.left);
+        this.assertEquals("20px", style.top);
+      };
+      check(8, 4);
+
+      // a theme change resets the padding and sets it again
+      image.set({ paddingLeft: 0, paddingTop: 0 });
+      this.flush();
+      check(0, 0);
+
+      image.set({ paddingLeft: 8, paddingTop: 4 });
+      this.flush();
+      check(8, 4);
+    },
+
     testWebFontImage() {
       this._initWebFont();
 

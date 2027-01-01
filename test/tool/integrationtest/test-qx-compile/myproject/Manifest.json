@@ -2,8 +2,8 @@
   "$schema": "https://qooxdoo.org/schema/Manifest-2-0-0.json",
   "info": {
     "name": "myproject",
-    "summary": "Test project for custom compiler --clean forwarding",
-    "description": "Verifies that --clean is not forwarded to the spawned custom compiler",
+    "summary": "Test project for --clean with a custom compiler",
+    "description": "Has a custom compiler and an application which is compiled by it",
     "homepage": "undefined",
     "license": "MIT",
     "authors": [],

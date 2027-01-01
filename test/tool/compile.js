@@ -34,6 +34,7 @@ qx.Class.define("qx.test.tool.compile.CompilerApi", {
           that.__notOk = 0;
           that.__Ok = 0;
           that.__skipped = 0;
+          that.__inFailure = false;
           let startTime = performance.now();
           result = await qx.tool.utils.Utils.runCommand({
             cwd: COMPILER_TEST_PATH,
@@ -70,8 +71,13 @@ qx.Class.define("qx.test.tool.compile.CompilerApi", {
       let arr = msg.split("\n");
       // value is serializable
       arr.forEach(val => {
-        if (val.match(/^not ok /)) {
+        if (this.__inFailure) {
+          // the diagnostics of a failed test, up to the line which ends them
+          qx.tool.compiler.Console.log(val);
+          this.__inFailure = val !== "  ...";
+        } else if (val.match(/^not ok /)) {
           this.__notOk++;
+          this.__inFailure = true;
           qx.tool.compiler.Console.log(val);
         } else if (val.includes("# SKIP")) {
           this.__skipped++;
@@ -90,6 +96,9 @@ qx.Class.define("qx.test.tool.compile.CompilerApi", {
         }
       });
     },
+
+    /** @type {Boolean} whether the lines that follow belong to a failed test */
+    __inFailure: false,
 
     __argv: null,
     __notOk: null,

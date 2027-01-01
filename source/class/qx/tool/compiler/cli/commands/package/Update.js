@@ -24,7 +24,6 @@ const path = require("upath");
  * Updates the local cache with information of available library packages
  *
  * @ignore(Buffer.from)
- * @ignore(fetch)
  */
 qx.Class.define("qx.tool.compiler.cli.commands.package.Update", {
   extend: qx.tool.compiler.cli.commands.Package,
@@ -173,8 +172,7 @@ qx.Class.define("qx.tool.compiler.cli.commands.package.Update", {
       }
       let url = this.getRepositoryCacheUrl();
       try {
-        let res = await fetch(url);
-        let data = await res.json();
+        let data = await qx.tool.utils.Http.fetch(url, response => response.json());
         this.setCache(data);
       } catch (e) {
         throw new qx.tool.utils.Utils.UserError(e.message);
