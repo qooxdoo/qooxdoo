@@ -57,6 +57,7 @@ qx.Class.define("qx.event.handler.Mouse", {
     this._initButtonObserver();
     this._initMoveObserver();
     this._initWheelObserver();
+    this.__touchGuard = new qx.event.handler.TouchGuard(this.__window);
   },
 
   /*
@@ -117,6 +118,7 @@ qx.Class.define("qx.event.handler.Mouse", {
     __window: null,
     __root: null,
     __preventNextClick: null,
+    __touchGuard: null,
 
     /** @type{Function} wrapper for `_onNative`, bound as a native listener */
     __onNativeListener: null,
@@ -446,6 +448,10 @@ qx.Class.define("qx.event.handler.Mouse", {
       var type = domEvent.type;
       var target = qx.bom.Event.getTarget(domEvent);
 
+      if (this.__touchGuard.isTouchGeneratedMouseEvent(domEvent)) {
+        return;
+      }
+
       if (type == "click" && this.__preventNextClick) {
         delete this.__preventNextClick;
         return;
@@ -625,6 +631,8 @@ qx.Class.define("qx.event.handler.Mouse", {
     this._stopButtonObserver();
     this._stopMoveObserver();
     this._stopWheelObserver();
+    this.__touchGuard.dispose();
+    this.__touchGuard = null;
 
     this.__manager =
       this.__window =
