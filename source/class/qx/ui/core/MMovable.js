@@ -98,8 +98,12 @@ qx.Mixin.define("qx.ui.core.MMovable", {
         frame = this.__moveFrame = new qx.ui.core.Widget();
         frame.setAppearance("move-frame");
         frame.exclude();
+      }
 
-        qx.core.Init.getApplication().getRoot().add(frame);
+      // The widget may have been moved to another root since the last time
+      const root = this.getApplicationRoot();
+      if (frame.getLayoutParent() !== root) {
+        root.add(frame);
       }
 
       return frame;

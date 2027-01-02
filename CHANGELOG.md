@@ -1,5 +1,12 @@
 # Upcoming changes
 
+## New features
+
+- `qx.ui.window.NativeWindow` is a separate browser window which is a part of the running application.
+  It is experimental. See [Native windows](docs/desktop/widget/nativewindow.md).
+- The mixin `qx.ui.window.MDetachable` adds a button to a window which moves its content to a native
+  window. It is experimental, too. See [Detachable windows](docs/desktop/widget/detachablewindow.md).
+
 ## Fixes
 
 - `qx compile` sometimes stopped with `Failed to load ... Unexpected end of JSON input`, because it read

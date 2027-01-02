@@ -88,14 +88,14 @@ qx.Bootstrap.define("qx.bom.element.Dimension", {
     getOuterHeight(element, includeMargins) {
       if (includeMargins) {
         let marginTop = parseInt(
-          document.defaultView
+          element.ownerDocument.defaultView
             .getComputedStyle(element, "")
             .getPropertyValue("margin-top"),
           10
         );
 
         let marginBottom = parseInt(
-          document.defaultView
+          element.ownerDocument.defaultView
             .getComputedStyle(element, "")
             .getPropertyValue("margin-bottom"),
           10
@@ -116,14 +116,14 @@ qx.Bootstrap.define("qx.bom.element.Dimension", {
     getOuterWidth(element, includeMargins) {
       if (includeMargins) {
         let marginLeft = parseInt(
-          document.defaultView
+          element.ownerDocument.defaultView
             .getComputedStyle(element, "")
             .getPropertyValue("margin-left"),
           10
         );
 
         let marginRight = parseInt(
-          document.defaultView
+          element.ownerDocument.defaultView
             .getComputedStyle(element, "")
             .getPropertyValue("margin-right"),
           10

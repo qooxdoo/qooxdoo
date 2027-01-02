@@ -1187,6 +1187,18 @@ qx.Theme.define("qx.theme.classic.Appearance", {
       }
     },
 
+    "window/detach-button": {
+      include: "button",
+      alias: "button",
+
+      style(states) {
+        return {
+          icon: "decoration/window/detach.gif",
+          padding: states.pressed || states.abandoned ? [2, 1, 0, 3] : [1, 2]
+        };
+      }
+    },
+
     "window/close-button": {
       include: "button",
       alias: "button",

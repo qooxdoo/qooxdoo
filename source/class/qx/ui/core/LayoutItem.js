@@ -827,11 +827,17 @@ qx.Class.define("qx.ui.core.LayoutItem", {
     */
 
     /**
-     * Returns the application root
+     * Returns the root for popups, menus and the like which belong to this item.
+     * This is the application's root, or the {@link qx.ui.window.NativeWindow}
+     * which contains the item.
      *
      * @return {qx.ui.root.Abstract} The currently used root
      */
     getApplicationRoot() {
+      const root = this._getRoot();
+      if (root && root.isNativeWindow()) {
+        return root;
+      }
       return qx.core.Init.getApplication().getRoot();
     },
 
@@ -867,6 +873,16 @@ qx.Class.define("qx.ui.core.LayoutItem", {
      * @return {Boolean} Whether the item a root item
      */
     isRootWidget() {
+      return false;
+    },
+
+    /**
+     * Whether the item is the root of a separate browser window, see
+     * {@link qx.ui.window.NativeWindow}.
+     *
+     * @return {Boolean} Whether the item is a native window
+     */
+    isNativeWindow() {
       return false;
     },
 

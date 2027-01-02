@@ -50,6 +50,7 @@ qx.Class.define("qx.theme.tangible.Image", {
       "window-minimize": "@MaterialIcons/keyboard_arrow_down",
       "window-maximize": "@MaterialIcons/fullscreen",
       "window-restore": "@MaterialIcons/fullscreen_exit",
+      "window-detach": "@MaterialIcons/open_in_new",
       "window-close": "@MaterialIcons/close",
 
       // cursor

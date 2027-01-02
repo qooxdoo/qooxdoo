@@ -189,10 +189,10 @@ qx.Class.define("qx.event.Timer", {
      */
     _applyEnabled(value, old) {
       if (old) {
-        window.clearInterval(this.__intervalHandler);
+        qx.bom.WindowRegistry.clearTimer(this.__intervalHandler);
         this.__intervalHandler = null;
       } else if (value) {
-        this.__intervalHandler = window.setInterval(
+        this.__intervalHandler = qx.bom.WindowRegistry.setInterval(
           this.__oninterval,
           this.getInterval()
         );
@@ -281,7 +281,7 @@ qx.Class.define("qx.event.Timer", {
 
   destruct() {
     if (this.__intervalHandler) {
-      window.clearInterval(this.__intervalHandler);
+      qx.bom.WindowRegistry.clearTimer(this.__intervalHandler);
     }
 
     this.__intervalHandler = this.__oninterval = null;

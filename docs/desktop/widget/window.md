@@ -36,6 +36,11 @@ an MDI Application:
 - The [Manager](apps://apiviewer/#qx.ui.window.Manager) handle the z-order and
   modality blocking of windows managed the connected desktop.
 
+## Opening the content in a browser window
+
+The mixin `qx.ui.window.MDetachable` adds a button which moves the content of the
+window to a separate browser window, see [Detachable Window](detachablewindow.md).
+
 ## Demos
 
 Here are some links that demonstrate the usage of the widget:

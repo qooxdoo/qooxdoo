@@ -1540,6 +1540,19 @@ qx.Theme.define("qx.theme.tangible.Appearance", {
       }
     },
 
+    "window/detach-button": {
+      alias: "button",
+
+      style(states) {
+        return {
+          icon: qx.theme.tangible.Image.URLS["window-detach"] + "/18",
+          padding: 0,
+          cursor: states.disabled ? undefined : "pointer",
+          textColor: "text-on-primary"
+        };
+      }
+    },
+
     "window/close-button": {
       alias: "button",
 

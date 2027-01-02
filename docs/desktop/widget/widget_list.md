@@ -47,3 +47,5 @@
 - [Virtual Tree](/desktop/widget/virtualtree.md)
 - [Widget](/desktop/widget/widget.md)
 - [Window](/desktop/widget/window.md)
+- [Native Window](/desktop/widget/nativewindow.md)
+- [Detachable Window](/desktop/widget/detachablewindow.md)

@@ -242,7 +242,9 @@ qx.Class.define("qx.ui.core.Blocker", {
      * Backup the current active and focused widget.
      */
     _backupActiveWidget() {
-      var focusHandler = qx.event.Registration.getManager(window).getHandler(
+      const elem = this._widget.getContentElement().getDomElement();
+      const win = elem ? qx.dom.Node.getWindow(elem) : window;
+      var focusHandler = qx.event.Registration.getManager(win).getHandler(
         qx.event.handler.Focus
       );
 

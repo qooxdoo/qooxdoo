@@ -37,12 +37,23 @@ qx.Class.define("qx.ui.tooltip.Manager", {
     super();
 
     // Register events
-    qx.event.Registration.addListener(
-      document.body,
-      "pointerover",
-      this.__onPointerOverRoot,
-      this,
-      true
+    this.__observerId = qx.bom.WindowRegistry.observe(
+      win =>
+        qx.event.Registration.addListener(
+          win.document.body,
+          "pointerover",
+          this.__onPointerOverRoot,
+          this,
+          true
+        ),
+      win =>
+        qx.event.Registration.removeListener(
+          win.document.body,
+          "pointerover",
+          this.__onPointerOverRoot,
+          this,
+          true
+        )
     );
 
     // Instantiate timers
@@ -91,6 +102,7 @@ qx.Class.define("qx.ui.tooltip.Manager", {
 
   members: {
     __pointerPosition: null,
+    __observerId: null,
     __hideTimer: null,
     __showTimer: null,
     __sharedToolTip: null,
@@ -161,61 +173,27 @@ qx.Class.define("qx.ui.tooltip.Manager", {
         this.__hideTimer.stop();
       }
 
-      var Registration = qx.event.Registration;
-      var el = document.body;
-      // If new tooltip is not null, set it up and start the timer
+      const Registration = qx.event.Registration;
+      const hideListeners = {
+        pointerout: this.__onPointerOutRoot,
+        focusout: this.__onFocusOutRoot,
+        pointermove: this.__onPointerMoveRoot
+      };
+
       if (value) {
         this.__showTimer.startWith(value.getShowTimeout());
+      }
 
-        // Register hide handler
-        Registration.addListener(
-          el,
-          "pointerout",
-          this.__onPointerOutRoot,
-          this,
-          true
-        );
-
-        Registration.addListener(
-          el,
-          "focusout",
-          this.__onFocusOutRoot,
-          this,
-          true
-        );
-
-        Registration.addListener(
-          el,
-          "pointermove",
-          this.__onPointerMoveRoot,
-          this,
-          true
-        );
-      } else {
-        // Deregister hide handler
-        Registration.removeListener(
-          el,
-          "pointerout",
-          this.__onPointerOutRoot,
-          this,
-          true
-        );
-
-        Registration.removeListener(
-          el,
-          "focusout",
-          this.__onFocusOutRoot,
-          this,
-          true
-        );
-
-        Registration.removeListener(
-          el,
-          "pointermove",
-          this.__onPointerMoveRoot,
-          this,
-          true
-        );
+      // Register or deregister the handlers which hide the tooltip
+      for (const win of qx.bom.WindowRegistry.getWindows()) {
+        const el = win.document.body;
+        for (const type in hideListeners) {
+          if (value) {
+            Registration.addListener(el, type, hideListeners[type], this, true);
+          } else {
+            Registration.removeListener(el, type, hideListeners[type], this, true);
+          }
+        }
       }
     },
 
@@ -238,6 +216,10 @@ qx.Class.define("qx.ui.tooltip.Manager", {
         if (current.getPlaceMethod() == "widget") {
           current.placeToWidget(current.getOpener());
         } else {
+          // may be missing for a tooltip which was set with `setCurrent`
+          if (current.getOpener()) {
+            current.moveToWindowOf(current.getOpener());
+          }
           current.placeToPoint(this.__pointerPosition);
         }
 
@@ -447,13 +429,7 @@ qx.Class.define("qx.ui.tooltip.Manager", {
 
   destruct() {
     // Deregister events
-    qx.event.Registration.removeListener(
-      document.body,
-      "pointerover",
-      this.__onPointerOverRoot,
-      this,
-      true
-    );
+    qx.bom.WindowRegistry.unobserve(this.__observerId);
 
     // Dispose timers
     this._disposeObjects("__showTimer", "__hideTimer", "__sharedToolTip");

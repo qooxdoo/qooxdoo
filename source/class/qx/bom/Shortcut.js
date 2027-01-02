@@ -111,6 +111,7 @@ qx.Class.define("qx.bom.Shortcut", {
   members: {
     __modifier: "",
     __key: "",
+    __observerId: null,
     __listening: false,
 
     /*
@@ -176,33 +177,23 @@ qx.Class.define("qx.bom.Shortcut", {
       this.__listening = listening;
 
       if (listening) {
-        qx.event.Registration.addListener(
-          document.documentElement,
-          "keydown",
-          this.__onKeyDown,
-          this
-        );
-
-        qx.event.Registration.addListener(
-          document.documentElement,
-          "keypress",
-          this.__onKeyPress,
-          this
+        this.__observerId = qx.bom.WindowRegistry.observe(
+          win => {
+            const elem = win.document.documentElement;
+            const Registration = qx.event.Registration;
+            Registration.addListener(elem, "keydown", this.__onKeyDown, this);
+            Registration.addListener(elem, "keypress", this.__onKeyPress, this);
+          },
+          win => {
+            const elem = win.document.documentElement;
+            const Registration = qx.event.Registration;
+            Registration.removeListener(elem, "keydown", this.__onKeyDown, this);
+            Registration.removeListener(elem, "keypress", this.__onKeyPress, this);
+          }
         );
       } else {
-        qx.event.Registration.removeListener(
-          document.documentElement,
-          "keydown",
-          this.__onKeyDown,
-          this
-        );
-
-        qx.event.Registration.removeListener(
-          document.documentElement,
-          "keypress",
-          this.__onKeyPress,
-          this
-        );
+        qx.bom.WindowRegistry.unobserve(this.__observerId);
+        this.__observerId = null;
       }
     },
 

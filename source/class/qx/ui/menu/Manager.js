@@ -42,31 +42,11 @@ qx.Class.define("qx.ui.menu.Manager", {
     // Create data structure
     this.__objects = [];
 
-    var el = document.body;
-    var Registration = qx.event.Registration;
-
-    // React on pointer/mouse events, but on native, to support inline applications
-    Registration.addListener(
-      window.document.documentElement,
-      "pointerdown",
-      this._onPointerDown,
-      this,
-      true
+    this.__observerId = qx.bom.WindowRegistry.observe(
+      this.__attachToWindow,
+      this.__detachFromWindow,
+      this
     );
-
-    Registration.addListener(el, "roll", this._onRoll, this, true);
-
-    // React on keypress events
-    Registration.addListener(el, "keydown", this._onKeyUpDown, this, true);
-    Registration.addListener(el, "keyup", this._onKeyUpDown, this, true);
-    Registration.addListener(el, "keypress", this._onKeyPress, this, true);
-
-    // only use the blur event to hide windows on non touch devices [BUG #4033]
-    // When the menu is located on top of an iFrame, the select will fail
-    if (!qx.core.Environment.get("event.touch")) {
-      // Hide all when the window is blurred
-      qx.bom.Element.addListener(window, "blur", this.hideAll, this);
-    }
 
     // Create open timer
     this.__openTimer = new qx.event.Timer();
@@ -90,6 +70,67 @@ qx.Class.define("qx.ui.menu.Manager", {
     __openTimer: null,
     __closeTimer: null,
     __objects: null,
+    __observerId: null,
+
+    /**
+     * Adds the event listeners for one browser window.
+     *
+     * @param win {Window} the window
+     */
+    __attachToWindow(win) {
+      const el = win.document.body;
+      const Registration = qx.event.Registration;
+
+      // React on pointer/mouse events, but on native, to support inline applications
+      Registration.addListener(
+        win.document.documentElement,
+        "pointerdown",
+        this._onPointerDown,
+        this,
+        true
+      );
+
+      Registration.addListener(el, "roll", this._onRoll, this, true);
+
+      // React on keypress events
+      Registration.addListener(el, "keydown", this._onKeyUpDown, this, true);
+      Registration.addListener(el, "keyup", this._onKeyUpDown, this, true);
+      Registration.addListener(el, "keypress", this._onKeyPress, this, true);
+
+      // only use the blur event to hide windows on non touch devices [BUG #4033]
+      // When the menu is located on top of an iFrame, the select will fail
+      if (!qx.core.Environment.get("event.touch")) {
+        // Hide all when the window is blurred
+        qx.bom.Element.addListener(win, "blur", this.hideAll, this);
+      }
+    },
+
+    /**
+     * Removes the event listeners from one browser window.
+     *
+     * @param win {Window} the window
+     */
+    __detachFromWindow(win) {
+      const el = win.document.body;
+      const Registration = qx.event.Registration;
+
+      Registration.removeListener(
+        win.document.documentElement,
+        "pointerdown",
+        this._onPointerDown,
+        this,
+        true
+      );
+
+      Registration.removeListener(el, "roll", this._onRoll, this, true);
+      Registration.removeListener(el, "keydown", this._onKeyUpDown, this, true);
+      Registration.removeListener(el, "keyup", this._onKeyUpDown, this, true);
+      Registration.removeListener(el, "keypress", this._onKeyPress, this, true);
+
+      if (!qx.core.Environment.get("event.touch")) {
+        qx.bom.Element.removeListener(win, "blur", this.hideAll, this);
+      }
+    },
 
     /*
     ---------------------------------------------------------------------------
@@ -390,12 +431,14 @@ qx.Class.define("qx.ui.menu.Manager", {
      * @internal
      */
     preventContextMenuOnce() {
-      qx.event.Registration.addListener(
-        document.body,
-        "contextmenu",
-        this.__onPreventContextMenu,
-        this,
-        true
+      qx.bom.WindowRegistry.getWindows().forEach(win =>
+        qx.event.Registration.addListener(
+          win.document.body,
+          "contextmenu",
+          this.__onPreventContextMenu,
+          this,
+          true
+        )
       );
     },
 
@@ -416,12 +459,14 @@ qx.Class.define("qx.ui.menu.Manager", {
       }
 
       // stop only once
-      qx.event.Registration.removeListener(
-        document.body,
-        "contextmenu",
-        this.__onPreventContextMenu,
-        this,
-        true
+      qx.bom.WindowRegistry.getWindows().forEach(win =>
+        qx.event.Registration.removeListener(
+          win.document.body,
+          "contextmenu",
+          this.__onPreventContextMenu,
+          this,
+          true
+        )
       );
     },
 
@@ -827,22 +872,7 @@ qx.Class.define("qx.ui.menu.Manager", {
   */
 
   destruct() {
-    var Registration = qx.event.Registration;
-    var el = document.body;
-
-    // React on pointerdown events
-    Registration.removeListener(
-      window.document.documentElement,
-      "pointerdown",
-      this._onPointerDown,
-      this,
-      true
-    );
-
-    // React on keypress events
-    Registration.removeListener(el, "keydown", this._onKeyUpDown, this, true);
-    Registration.removeListener(el, "keyup", this._onKeyUpDown, this, true);
-    Registration.removeListener(el, "keypress", this._onKeyPress, this, true);
+    qx.bom.WindowRegistry.unobserve(this.__observerId);
 
     this._disposeObjects("__openTimer", "__closeTimer");
     this._disposeArray("__objects");

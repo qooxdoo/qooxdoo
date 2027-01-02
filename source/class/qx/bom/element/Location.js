@@ -48,6 +48,12 @@
 qx.Bootstrap.define("qx.bom.element.Location", {
   statics: {
     /**
+     * @type {String} used instead of `instanceof SVGElement`, because each
+     * window has its own class
+     */
+    __SVG_NAMESPACE: "http://www.w3.org/2000/svg",
+
+    /**
      * Queries a style property for the given element
      *
      * @param elem {Element} DOM element to query
@@ -245,7 +251,7 @@ qx.Bootstrap.define("qx.bom.element.Location", {
 
       var elementWidth;
       var elementHeight;
-      if (elem instanceof SVGElement) {
+      if (elem.namespaceURI === qx.bom.element.Location.__SVG_NAMESPACE) {
         var rect = elem.getBoundingClientRect();
         elementWidth = rect.width;
         elementHeight = rect.height;
@@ -437,11 +443,11 @@ qx.Bootstrap.define("qx.bom.element.Location", {
      */
     getOffsetParent(element) {
       // Ther is no offsetParent for SVG elements
-      if (element instanceof SVGElement) {
-        return document.body;
+      if (element.namespaceURI === qx.bom.element.Location.__SVG_NAMESPACE) {
+        return element.ownerDocument.body;
       }
 
-      var offsetParent = element.offsetParent || document.body;
+      var offsetParent = element.offsetParent || element.ownerDocument.body;
       var Style = qx.bom.element.Style;
 
       while (

@@ -189,6 +189,8 @@ qx.Class.define("qx.event.handler.Pointer", {
 
   defer(statics) {
     qx.event.Registration.addHandler(statics);
-    qx.event.Registration.getManager(document).getHandler(statics);
+    qx.bom.WindowRegistry.observe(win =>
+      qx.event.Registration.getManager(win).getHandler(statics)
+    );
   }
 });

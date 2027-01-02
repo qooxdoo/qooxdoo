@@ -37,17 +37,31 @@ qx.Class.define("qx.ui.popup.Manager", {
     // Create data structure, use an array because order matters [BUG #4323]
     this.__objects = [];
 
-    // Register pointerdown handler
-    qx.event.Registration.addListener(
-      document.documentElement,
-      "pointerdown",
-      this.__onPointerDown,
-      this,
-      true
-    );
+    this.__observerId = qx.bom.WindowRegistry.observe(
+      win => {
+        // Register pointerdown handler
+        qx.event.Registration.addListener(
+          win.document.documentElement,
+          "pointerdown",
+          this.__onPointerDown,
+          this,
+          true
+        );
 
-    // Hide all popups on window blur
-    qx.bom.Element.addListener(window, "blur", this.hideAll, this);
+        // Hide all popups on window blur
+        qx.bom.Element.addListener(win, "blur", this.hideAll, this);
+      },
+      win => {
+        qx.event.Registration.removeListener(
+          win.document.documentElement,
+          "pointerdown",
+          this.__onPointerDown,
+          this,
+          true
+        );
+        qx.bom.Element.removeListener(win, "blur", this.hideAll, this);
+      }
+    );
   },
 
   properties: {
@@ -68,6 +82,7 @@ qx.Class.define("qx.ui.popup.Manager", {
 
   members: {
     __objects: null,
+    __observerId: null,
 
     /**
      * Registers a visible popup.
@@ -178,13 +193,7 @@ qx.Class.define("qx.ui.popup.Manager", {
   */
 
   destruct() {
-    qx.event.Registration.removeListener(
-      document.documentElement,
-      "pointerdown",
-      this.__onPointerDown,
-      this,
-      true
-    );
+    qx.bom.WindowRegistry.unobserve(this.__observerId);
 
     this._disposeArray("__objects");
   }

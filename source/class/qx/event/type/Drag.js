@@ -127,7 +127,12 @@ qx.Class.define("qx.event.type.Drag", {
      * @return {qx.event.handler.DragDrop} The drag&drop handler
      */
     getManager() {
-      return qx.event.Registration.getManager(this.getTarget()).getHandler(
+      let target = this.getTarget();
+      if (target instanceof qx.ui.core.Widget) {
+        // the widget may be in another window
+        target = target.getContentElement().getDomElement();
+      }
+      return qx.event.Registration.getManager(target).getHandler(
         qx.event.handler.DragDrop
       );
     },

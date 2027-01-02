@@ -181,7 +181,7 @@ qx.Bootstrap.define("qx.bom.AnimationFrame", {
         callback.call(context, time);
       };
       if (req) {
-        return window[req](cb);
+        return qx.bom.WindowRegistry.requestAnimationFrame(cb);
       } else {
         // make sure to use an indirection because setTimeout passes a
         // number as first argument as well

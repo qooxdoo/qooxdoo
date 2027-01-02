@@ -65,28 +65,21 @@ qx.Class.define("qx.ui.embed.Iframe", {
 
     super(source);
 
-    qx.event.Registration.addListener(
-      document.body,
-      "pointerdown",
-      this.block,
-      this,
-      true
-    );
-
-    qx.event.Registration.addListener(
-      document.body,
-      "pointerup",
-      this.release,
-      this,
-      true
-    );
-
-    qx.event.Registration.addListener(
-      document.body,
-      "losecapture",
-      this.release,
-      this,
-      true
+    this.__observerId = qx.bom.WindowRegistry.observe(
+      win => {
+        const Registration = qx.event.Registration;
+        const el = win.document.body;
+        Registration.addListener(el, "pointerdown", this.block, this, true);
+        Registration.addListener(el, "pointerup", this.release, this, true);
+        Registration.addListener(el, "losecapture", this.release, this, true);
+      },
+      win => {
+        const Registration = qx.event.Registration;
+        const el = win.document.body;
+        Registration.removeListener(el, "pointerdown", this.block, this, true);
+        Registration.removeListener(el, "pointerup", this.release, this, true);
+        Registration.removeListener(el, "losecapture", this.release, this, true);
+      }
     );
 
     this.__blockerElement = this._createBlockerElement();
@@ -198,6 +191,7 @@ qx.Class.define("qx.ui.embed.Iframe", {
   */
 
   members: {
+    __observerId: null,
     __source: null,
     __blockerElement: null,
 
@@ -424,28 +418,6 @@ qx.Class.define("qx.ui.embed.Iframe", {
     }
     this._disposeObjects("__blockerElement");
 
-    qx.event.Registration.removeListener(
-      document.body,
-      "pointerdown",
-      this.block,
-      this,
-      true
-    );
-
-    qx.event.Registration.removeListener(
-      document.body,
-      "pointerup",
-      this.release,
-      this,
-      true
-    );
-
-    qx.event.Registration.removeListener(
-      document.body,
-      "losecapture",
-      this.release,
-      this,
-      true
-    );
+    qx.bom.WindowRegistry.unobserve(this.__observerId);
   }
 });
