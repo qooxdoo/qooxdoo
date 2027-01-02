@@ -98,6 +98,12 @@ test("Compile errors and --warn-as-error set the exit code (#440)", async () => 
     result = await testUtils.runCompiler("test-issues/issue440");
     assert.ok(result.exitCode === 1);
 
+    code[errorLine] = "super.other(); //This is an error";
+    await fsPromises.writeFile("test-issues/issue440/source/class/issue440/Application.js", code.join("\n"), "utf8");
+    result = await testUtils.runCompiler("test-issues/issue440");
+    assert.ok(result.exitCode === 1);
+    assert.match(result.output + result.error, /issue440\.Application: .*Invalid call of `super\.other`/);
+
     code[errorLine] = "new abc.ClassNoDef(); //This is an error";    
     await fsPromises.writeFile("test-issues/issue440/source/class/issue440/Application.js", code.join("\n"), "utf8");
     result = await testUtils.runCompiler("test-issues/issue440", "--warnAsError");

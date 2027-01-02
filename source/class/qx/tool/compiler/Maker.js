@@ -411,8 +411,8 @@ qx.Class.define("qx.tool.compiler.Maker", {
       // are still reported.
       let outputDir = this.getTarget().getOutputDir();
       let Console = qx.tool.compiler.Console.getInstance();
-      for (let classname of analyzer.getCompiledClassnames()) {
-        let dbClassInfo = analyzer.getDbClassInfo(classname);
+      // This includes classes with fatal errors, which `getCompiledClassnames()` leaves out.
+      for (let [classname, dbClassInfo] of Object.entries(analyzer.getDatabase().classInfo)) {
         if (!dbClassInfo?.markers) {
           continue;
         }

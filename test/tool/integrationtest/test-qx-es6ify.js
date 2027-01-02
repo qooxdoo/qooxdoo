@@ -106,6 +106,65 @@ qx.Class.define("MyTestClass", {
   }
 });
 
+test("es6ify names the class member in super calls", async () => {
+  await testUtils.deleteRecursive(testDir);
+  await fsp.mkdir(path.join(testDir, "source"), { recursive: true });
+  const testFilePath = path.join(testDir, "source", "SuperTest.js");
+  await fsp.writeFile(testFilePath, `qx.Class.define("SuperTest", {
+  extend: qx.core.Object,
+  construct: function() {
+    this.base(arguments, 1);
+  },
+  members: {
+    plain: function() {
+      this.base(arguments, 2);
+    },
+    selected: qx.core.Environment.select("engine.name", {
+      webkit: function() {
+        this.base(arguments, 3);
+      },
+      default: function() {
+        this.base(arguments, 4);
+      }
+    }),
+    nested: function() {
+      return qx.Class.define("SuperTestInner", {
+        extend: qx.core.Object,
+        members: {
+          inner: function() {
+            this.base(arguments, 5);
+          }
+        }
+      });
+    }
+  },
+  objects: {
+    child: function() {
+      this.base(arguments, 6);
+    }
+  },
+  destruct: function() {
+    this.base(arguments);
+  }
+});`);
+
+  let result = await testUtils.runCommand(testDir, qxCmdPath, "es6ify", "source/SuperTest.js");
+  assert.ok(result.exitCode === 0, testUtils.reportError(result));
+  const content = await fsp.readFile(testFilePath, "utf8");
+  const calls = content.match(/(super|this\.base)\b[^;]*;/g);
+  assert.deepStrictEqual(calls, [
+    "super(1);",
+    "super.plain(2);",
+    "super.selected(3);",
+    "super.selected(4);",
+    "super.inner(5);",
+    // there is no method `child` in the superclass
+    "this.base(arguments, 6);",
+    "super.destruct();"
+  ]);
+  await testUtils.deleteRecursive(testDir);
+});
+
 test("es6ify with arrow function modes", async () => {
   try {
     // Setup test directory

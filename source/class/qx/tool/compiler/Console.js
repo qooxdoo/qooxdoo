@@ -187,6 +187,8 @@ qx.Class.define("qx.tool.compiler.Console", {
         "qx.tool.compiler.compiler.syntaxError": "FATAL Syntax error: %1",
         "qx.tool.compiler.compiler.invalidExtendClause":
           "FATAL Invalid `extend` clause - expected to find a class name (without quotes or `new`)",
+        "qx.tool.compiler.compiler.invalidSuperCall":
+          "FATAL Invalid call of `%1` in `%2` - `super` can only call the method which it is in, use `this` to call another method",
         "qx.tool.compiler.compiler.invalidClassDefinitionEntry": "Unexpected property %2 in %1 definition",
         "qx.tool.compiler.compiler.wrongClassName": "Wrong class name or filename - expected to find at least %1 but only found [%2]",
         "qx.tool.compiler.class.reservedWordDecl": "Do not use the reserved word '%1' as a variable name",

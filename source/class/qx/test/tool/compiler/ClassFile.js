@@ -422,6 +422,72 @@ qx.Class.define("qx.test.tool.compiler.ClassFile", {
     },
 
     /**
+     * Compiles a class or mixin which has the given entries in its definition
+     * @param {String} entries source code
+     * @param {String} [type] "Class" (the default) or "Mixin"
+     * @returns {{code: String, dbClassInfo: Object, errors: Object[]}} `errors` are the markers for wrong `super` calls
+     */
+    __compileSuper(entries, type = "Class") {
+      let extend = type == "Class" ? "extend: qx.core.Object," : "";
+      let src = `qx.${type}.define("superCalls", { ${extend}\n${entries}\n});`;
+      let { code, dbClassInfo } = this.__compileSource("superCalls", src, "superCalls.js");
+      let errors = (dbClassInfo.markers || []).filter(marker => marker.msgId == "qx.tool.compiler.compiler.invalidSuperCall");
+      return { code, dbClassInfo, errors };
+    },
+
+    // `super.foo()` in `bar` would skip the overrides of `foo`; it used to call `bar` of the superclass
+    "test super call of another method is an error"() {
+      const CASES = [
+        ["members: { bar() { super.foo(); } }", "super.foo", "bar"],
+        ["members: { bar() { return [1].map(x => super.foo(x)); } }", "super.foo", "bar"],
+        ["members: { bar() { super.foo.apply(this, arguments); } }", "super.foo", "bar"],
+        ["members: { bar(name) { super[name](); } }", "super[...]", "bar"],
+        ["members: { bar() { super.toString(); } }", "super.toString", "bar"],
+        ["members: { bar: qx.core.Environment.select('engine.name', { webkit() { super.webkit(); } }) }", "super.webkit", "bar"],
+        ["statics: { bar() { super.foo(); } }", "super.foo", "bar"],
+        ["construct() { super.foo(); }", "super.foo", "construct"],
+        ["destruct() { super.foo(); }", "super.foo", "destruct"]
+      ];
+      for (let type of ["Class", "Mixin"]) {
+        for (let [entries, call, member] of CASES) {
+          let { dbClassInfo, errors } = this.__compileSuper(entries, type);
+          this.assertEquals(1, errors.length, type + ": " + entries);
+          this.assertArrayEquals([call, member], errors[0].args);
+          this.assertEquals(2, errors[0].pos.start.line);
+          this.assertTrue(dbClassInfo.fatalCompileError, type + ": " + entries);
+        }
+      }
+    },
+
+    "test super call of the same method"() {
+      const CASES = [
+        ["members: { bar() { super.bar(1); } }", ".prototype.bar.call(this, 1)"],
+        ["members: { bar() { return [1].map(x => super.bar(x)); } }", ".prototype.bar.call(_this, x)"],
+        ["members: { bar(...args) { super.bar.apply(this, args); } }", ".prototype.bar.apply(this, args)"],
+        ["members: { bar() { super.bar.call(this, 1); } }", ".prototype.bar.call(this, 1)"],
+        ["members: { bar: qx.core.Environment.select('engine.name', { webkit() { super.bar(1); } }) }", ".prototype.bar.call(this, 1)"],
+        // the documented way to call an object of the superclass
+        ["objects: { bar() { return super._createQxObjectImpl('bar'); } }", ".prototype._createQxObjectImpl.call(this, 'bar')"],
+        ["construct() { super(1); }", "qx.core.Object.constructor.call(this, 1)"],
+        ["destruct() { super.destruct(); }", ".prototype.$$destructor.call(this)"]
+      ];
+      for (let [entries, expected] of CASES) {
+        let { code, dbClassInfo, errors } = this.__compileSuper(entries);
+        this.assertEquals(0, errors.length, entries);
+        this.assertFalse(!!dbClassInfo.fatalCompileError, entries);
+        this.assertTrue(code.includes(expected), entries + " => " + code);
+      }
+    },
+
+    // In ES6 classes, `super` is left to JavaScript
+    "test super call of another method in an ES6 class"() {
+      let { code, dbClassInfo, errors } = this.__compileSuper("members: { bar() { return class extends Array { foo() { return super.join(); } }; } }");
+      this.assertEquals(0, errors.length);
+      this.assertFalse(!!dbClassInfo.fatalCompileError);
+      this.assertFalse(code.includes("superclass.prototype"), code);
+    },
+
+    /**
      * Guards the test harness itself: a class referencing a genuinely unknown symbol
      * must be reported as unresolved - otherwise the assertions above would be
      * meaningless.
