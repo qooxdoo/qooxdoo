@@ -696,6 +696,19 @@ qx.Class.define("qx.tool.compiler.Compiler", {
         throw new Error(`Source file for class ${classname} not found: ${sourceFilename}`);
       }
 
+      // Must be checked before the JSON file is read, because the file is incomplete while it is being written
+      let existingCompile = this.__compilingClasses[hashKeyForClassname];
+      if (existingCompile) {
+        if (!existingCompile.job) {
+          return existingCompile.promise;
+        } else if (existingCompile.job.status === "running") {
+          existingCompile.restart = true;
+          return existingCompile.promise;
+        } else {
+          return existingCompile.promise;
+        }
+      }
+
       let dbClassInfo = this.__dbClassInfoCache[hashKeyForClassname] || null;
       if (!dbClassInfo && fs.existsSync(jsonFilename)) {
         dbClassInfo = qx.tool.utils.Json.loadJsonFast(jsonFilename);
@@ -714,18 +727,6 @@ qx.Class.define("qx.tool.compiler.Compiler", {
               return dbClassInfo;
             }
           }
-        }
-      }
-
-      let existingCompile = this.__compilingClasses[hashKeyForClassname];
-      if (existingCompile) {
-        if (!existingCompile.job) {
-          return existingCompile.promise;
-        } else if (existingCompile.job.status === "running") {
-          existingCompile.restart = true;
-          return existingCompile.promise;
-        } else {
-          return existingCompile.promise;
         }
       }
 
