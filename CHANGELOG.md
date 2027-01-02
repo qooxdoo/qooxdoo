@@ -1,6 +1,20 @@
 # Upcoming changes
 
 ## Fixes
+- The compiler did not terminate when variables were assigned to each other and a method was called
+  on one of them, for example `var a = b; var b = a; a.foo();`.
+- In a mixin, `that.base(arguments)` failed at runtime when it was called in an inner function with
+  `var that = this` in the outer function, and so did `this.base(arguments)` in an arrow function which
+  is compiled to ES5.
+- After a class was defined within a method of a mixin, or a mixin within a method of a class, the compiler
+  generated the wrong call for `this.base(arguments)` in the rest of the outer class or mixin.
+- When a class was defined within a method and used `that` from `var that = this` of that method,
+  `that.base(arguments)` called a method of the super class of the inner class, and `that.self(arguments)`
+  returned the inner class. Both now belong to the class in which `var that = this` is. `that.tr("...")`
+  in methods written as `name: function () {}` is now found for the translation, as it already was in
+  methods written as `name() {}`.
+- The compiler crashed on `this.self(arguments)` in a class without a name or without a package, and on
+  `this.base(arguments)` outside of a class.
 
 - `qx compile` sometimes stopped with `Failed to load ... Unexpected end of JSON input`, because it read
   the information about a class while it was still writing it.
