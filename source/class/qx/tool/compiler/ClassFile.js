@@ -1896,8 +1896,15 @@ qx.Class.define("qx.tool.compiler.ClassFile", {
                 } else if (t.__classMeta.functionName == "$$constructor") {
                   expr = expandMemberExpression(t.__classMeta.superClass + ".constructor.call");
                 } else if (t.__classMeta.className) {
-                  expr = expandMemberExpression(
-                    t.__classMeta.className + ".superclass" + ".prototype." + t.__classMeta.functionName + ".call"
+                  let className = t.__classMeta.className;
+                  let superMembers = expandMemberExpression(className + ".superclass.prototype");
+                  if (t.__definingType == "Class") {
+                    // `$$superMembers` exists if the class overrides members of its mixins, see `qx.Class.addMembers`
+                    superMembers = types.logicalExpression("||", expandMemberExpression(className + ".$$superMembers"), superMembers);
+                  }
+                  expr = types.memberExpression(
+                    types.memberExpression(superMembers, types.identifier(t.__classMeta.functionName)),
+                    types.identifier("call")
                   );
                 } else {
                   expr = expandMemberExpression(t.__classMeta.superClass + ".prototype." + t.__classMeta.functionName + ".call");

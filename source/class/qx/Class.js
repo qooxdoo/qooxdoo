@@ -738,6 +738,7 @@ qx.Bootstrap.define("qx.Class", {
           subclass.$$annotations = null;
           subclass.$$mixinBaseClassMethods = null;
           subclass.$mixinBases = null;
+          subclass.$$superMembers = null;
         }
       }
 
@@ -813,6 +814,28 @@ qx.Bootstrap.define("qx.Class", {
       for (let key in members) {
         let member = members[key];
 
+        // Check if this is a class-defined member overriding a mixin method (issue #9142)
+        // Classes should be able to override mixin methods
+        let isOwnMember =
+          patch !== true &&
+          key != "_createQxObjectImpl" &&
+          proto.hasOwnProperty(key) &&
+          !proto.$$allProperties.hasOwnProperty(key) &&
+          Boolean(proto.$$ownMembers && proto.$$ownMembers.hasOwnProperty(key));
+
+        if (isOwnMember) {
+          // Save the class member to restore it after the mixin member is added
+          // This allows super to work: mixin member is added, then class member
+          // overwrites it but can call super.method() to access the mixin version
+          classOwnMembers[key] = proto[key];
+
+          // What `super` refers to in the members of the class: the members of the superclass,
+          // hidden by the mixin members which the class overrides. The compiler generates the access.
+          if (!clazz.$$superMembers) {
+            clazz.$$superMembers = Object.create(clazz.superclass.prototype);
+          }
+        }
+
         if (qx.core.Environment.get("qx.debug")) {
           if (key.charAt(0) === "@") {
             var annoKey = key.substring(1);
@@ -844,17 +867,7 @@ qx.Bootstrap.define("qx.Class", {
                 );
               }
 
-              // Check if this is a class-defined member overriding a mixin method (issue #9142)
-              // Classes should be able to override mixin methods
-              let isOwnMember = proto.$$ownMembers && proto.$$ownMembers.hasOwnProperty(key);
-
-              if (isOwnMember) {
-                // Save the class member to restore it after the mixin member is added
-                // This allows super to work: mixin member is added, then class member
-                // overwrites it but can call super.method() to access the mixin version
-                classOwnMembers[key] = proto[key];
-                // Don't skip - let the mixin member be added, then we'll restore the class member
-              } else {
+              if (!isOwnMember) {
                 // Not an own member and not a property, so this is a mixin-to-mixin conflict
                 throw new Error(
                   clazz.classname +
@@ -900,24 +913,28 @@ qx.Bootstrap.define("qx.Class", {
             member = qx.core.Aspect.wrap(clazz.classname, member, key);
           }
 
-          // Allow base calls
-          if (key in clazz.prototype) {
+          // Allow base calls. The base of a mixin member is never the class member which overrides it
+          let baseMembers = isOwnMember ? clazz.$$superMembers : clazz.prototype;
+          if (key in baseMembers) {
             if (patch && typeof member == "function") {
               member.self = clazz;
             }
-            member.base = clazz.prototype[key];
-            // Fix: per-mixin-per-class storage to prevent clobbering when the same mixin
-            // is included/patched into multiple classes, or when multiple mixins override
-            // the same method in the same class.
-            if (mixin) {
-              if (!clazz.$mixinBases) {
-                clazz.$mixinBases = new Map();
-              }
-              if (!clazz.$mixinBases.has(mixin)) {
-                clazz.$mixinBases.set(mixin, {});
-              }
-              clazz.$mixinBases.get(mixin)[key] = clazz.prototype[key];
+            member.base = baseMembers[key];
+          }
+
+          // Fix: per-mixin-per-class storage to prevent clobbering when the same mixin
+          // is included/patched into multiple classes, or when multiple mixins override
+          // the same method in the same class.
+          // A base in the superclass is not stored, because the superclass can still be changed
+          // with `qx.Class.patch` or `qx.Class.include`; `qx.Mixin.baseClassMethod` looks it up.
+          if (mixin && Object.prototype.hasOwnProperty.call(baseMembers, key)) {
+            if (!clazz.$mixinBases) {
+              clazz.$mixinBases = new Map();
             }
+            if (!clazz.$mixinBases.has(mixin)) {
+              clazz.$mixinBases.set(mixin, {});
+            }
+            clazz.$mixinBases.get(mixin)[key] = baseMembers[key];
           }
 
           // Create the storage for this member
@@ -954,6 +971,7 @@ qx.Bootstrap.define("qx.Class", {
           // Set up base call: the class member's base should point to the mixin member
           // This is crucial for this.base(arguments) to work correctly
           classMember.base = mixinMember;
+          clazz.$$superMembers[key] = mixinMember;
 
           // Also set member.self for proper context (similar to patch behavior)
           classMember.self = clazz;
@@ -1142,8 +1160,9 @@ qx.Bootstrap.define("qx.Class", {
         return;
       }
 
-      // Attach content
-      let list = qx.Mixin.flatten([mixin]);
+      // Attach content, except for included mixins which the class already has: adding their members again would
+      // replace overrides in the superclass, and would make the mixin its own base
+      let list = qx.Mixin.flatten([mixin]).filter((entry, index, all) => all.indexOf(entry) === index && !this.hasMixin(clazz, entry));
       list.forEach(entry => {
         // Attach events
         if (entry.$$events) {

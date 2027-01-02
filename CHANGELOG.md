@@ -2,6 +2,17 @@
 
 ## Fixes
 
+- In build targets, the member of a mixin replaced a member of the same name in the class that
+  includes the mixin. Now the member of the class wins, as it already did in source targets. (#9142)
+- A class that overrides a method of a mixin it includes could not call the method of the mixin:
+  `super.foo()` and `this.base(arguments)` skipped it, or failed with `Cannot read properties of
+  undefined (reading 'call')`. Both now call the mixin's method, and `super` in the mixin calls
+  the method of the superclass. (#9142)
+- A mixin that a class or its superclass already includes was added again when another mixin includes it
+  too. Its constructor then ran twice, and its methods replaced those which the superclass overrides. It
+  is now added only once, as for mixins in the `include` of the class.
+- `super.foo()` in a mixin did not see changes that `qx.Class.patch` or `qx.Class.include` made to the
+  superclass after the class was defined.
 - `qx compile` sometimes stopped with `Failed to load ... Unexpected end of JSON input`, because it read
   the information about a class while it was still writing it.
 - A font icon in `qx.ui.basic.Image` no longer moves out of place when its padding changes after

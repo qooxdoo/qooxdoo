@@ -1223,7 +1223,6 @@ qx.Class.define("qx.test.Mixin", {
     /**
      * Test for issue #9142: Classes should be able to override mixin methods
      * This test verifies that a class can override a method defined in a mixin
-     * and can optionally call the mixin's implementation using super
      */
     testMixinMethodOverride() {
       // Define a mixin with a method
@@ -1256,8 +1255,6 @@ qx.Class.define("qx.test.Mixin", {
       obj1.dispose();
 
       // Test 2: Class completely overrides mixin methods with different implementations
-      // Note: Calling the mixin's version from the class override is not currently
-      // supported by qooxdoo's base call mechanism (this.base looks in superclass, not mixins)
       qx.Class.define("qx.OverrideClass2", {
         extend: qx.core.Object,
         include: qx.MOverridable,
@@ -1316,6 +1313,238 @@ qx.Class.define("qx.test.Mixin", {
       qx.Class.undefine("qx.OverrideClass2");
       qx.Class.undefine("qx.OverrideClass3");
       qx.Class.undefine("qx.OverrideClass4");
+    },
+
+    /**
+     * A class which overrides a mixin method reaches the mixin's version with
+     * `super`, and the mixin reaches the version of the superclass
+     */
+    testMixinMethodOverrideSuper() {
+      qx.Mixin.define("qx.MOverrideSuper", {
+        members: {
+          greet(name) {
+            return "mixin " + name;
+          },
+          chain() {
+            return super.chain() + " mixin";
+          },
+          noBase() {
+            return super.noBase();
+          }
+        }
+      });
+      qx.Class.define("qx.OverrideSuperBase", {
+        extend: qx.core.Object,
+        members: {
+          chain() {
+            return "base";
+          },
+          plain() {
+            return "base";
+          }
+        }
+      });
+      qx.Class.define("qx.OverrideSuper1", {
+        extend: qx.OverrideSuperBase,
+        include: qx.MOverrideSuper,
+        members: {
+          greet(name) {
+            return super.greet(name) + " class";
+          },
+          chain() {
+            return this.base(arguments) + " class";
+          },
+          plain() {
+            return super.plain() + " class";
+          },
+          noBase() {
+            return super.noBase();
+          }
+        }
+      });
+      // a subclass, which must not use the mixin methods of its superclass
+      qx.Class.define("qx.OverrideSuper2", {
+        extend: qx.OverrideSuper1,
+        members: {
+          greet(name) {
+            return super.greet(name) + " sub";
+          },
+          chain() {
+            return super.chain() + " sub";
+          }
+        }
+      });
+      // the mixin is included after the class was defined
+      qx.Class.define("qx.OverrideSuper3", {
+        extend: qx.OverrideSuperBase,
+        members: {
+          chain() {
+            return super.chain() + " late";
+          }
+        }
+      });
+      qx.Class.include(qx.OverrideSuper3, qx.MOverrideSuper);
+
+      const obj1 = new qx.OverrideSuper1();
+      this.assertEquals("mixin x class", obj1.greet("x"));
+      this.assertEquals("base mixin class", obj1.chain());
+      this.assertEquals("base class", obj1.plain());
+      if (this.isDebugOn()) {
+        this.assertException(() => obj1.noBase(), Error, "Cannot find base class method");
+      }
+      const obj2 = new qx.OverrideSuper2();
+      this.assertEquals("mixin x class sub", obj2.greet("x"));
+      this.assertEquals("base mixin class sub", obj2.chain());
+      const obj3 = new qx.OverrideSuper3();
+      this.assertEquals("base mixin late", obj3.chain());
+
+      // a patch wraps the class member, which still reaches the first mixin
+      qx.Mixin.define("qx.MOverrideSuperPatch", {
+        members: {
+          chain() {
+            return super.chain() + " patch";
+          }
+        }
+      });
+      qx.Class.patch(qx.OverrideSuper3, qx.MOverrideSuperPatch);
+      this.assertEquals("base mixin late patch", obj3.chain());
+
+      [obj1, obj2, obj3].forEach(obj => obj.dispose());
+      ["qx.OverrideSuper3", "qx.OverrideSuper2", "qx.OverrideSuper1", "qx.OverrideSuperBase"].forEach(name => qx.Class.undefine(name));
+    },
+
+    /**
+     * A mixin which reaches a class twice, because another mixin includes it as
+     * well, is only added once
+     */
+    testMixinIncludedTwice() {
+      let constructed = 0;
+      const MLog = qx.Mixin.define("qx.MTwiceLog", {
+        construct() {
+          constructed++;
+        },
+        members: {
+          log() {
+            return "log(" + super.log() + ")";
+          }
+        }
+      });
+      const MAudit = qx.Mixin.define("qx.MTwiceAudit", { include: MLog, members: { audit() {} } });
+      const MTrace = qx.Mixin.define("qx.MTwiceTrace", { include: [MLog, MAudit], members: { trace() {} } });
+      const Base = qx.Class.define("qx.TwiceBase", {
+        extend: qx.core.Object,
+        members: {
+          log() {
+            return "base";
+          }
+        }
+      });
+      const check = (expected, clazz) => {
+        constructed = 0;
+        const obj = new clazz();
+        this.assertEquals(expected, obj.log(), clazz.classname);
+        this.assertEquals(1, constructed, clazz.classname);
+        obj.dispose();
+      };
+
+      // twice in the same class
+      [[MLog, MAudit], [MAudit, MLog], [MTrace]].forEach(include => {
+        const Own = qx.Class.define("qx.TwiceOwn", {
+          extend: Base,
+          include,
+          members: {
+            log() {
+              return "own(" + super.log() + ")";
+            }
+          }
+        });
+        check("own(log(base))", Own);
+        qx.Class.undefine("qx.TwiceOwn");
+      });
+
+      // in the superclass and in the subclass: the override in the superclass stays effective
+      const Account = qx.Class.define("qx.TwiceAccount", {
+        extend: Base,
+        include: MLog,
+        members: {
+          log() {
+            return "account(" + super.log() + ")";
+          }
+        }
+      });
+      [MLog, MAudit].forEach((include, index) => {
+        check("account(log(base))", qx.Class.define("qx.TwiceSub" + index, { extend: Account, include }));
+        qx.Class.undefine("qx.TwiceSub" + index);
+      });
+
+      ["qx.TwiceAccount", "qx.TwiceBase"].forEach(name => qx.Class.undefine(name));
+    },
+
+    /**
+     * `super` in a mixin finds a method which was changed or added in the
+     * superclass after the class was defined
+     */
+    testMixinSuperOfChangedSuperclass() {
+      const MPatch = qx.Mixin.define("qx.MChangedPatch", {
+        members: {
+          foo() {
+            return "patch(" + super.foo() + ")";
+          }
+        }
+      });
+      const MLate = qx.Mixin.define("qx.MChangedLate", {
+        members: {
+          late() {
+            return "late";
+          }
+        }
+      });
+      const MSub = qx.Mixin.define("qx.MChangedSub", {
+        members: {
+          foo() {
+            return "mixin(" + super.foo() + ")";
+          },
+          late() {
+            return "mixin(" + super.late() + ")";
+          }
+        }
+      });
+      const Base = qx.Class.define("qx.ChangedBase", {
+        extend: qx.core.Object,
+        members: {
+          foo() {
+            return "base";
+          }
+        }
+      });
+      const Plain = qx.Class.define("qx.ChangedPlain", { extend: Base, include: MSub });
+      const Own = qx.Class.define("qx.ChangedOwn", {
+        extend: Base,
+        include: MSub,
+        members: {
+          foo() {
+            return "own(" + super.foo() + ")";
+          },
+          late() {
+            return "own(" + super.late() + ")";
+          }
+        }
+      });
+      const plain = new Plain();
+      const own = new Own();
+      this.assertEquals("mixin(base)", plain.foo());
+      this.assertEquals("own(mixin(base))", own.foo());
+
+      qx.Class.patch(Base, MPatch);
+      qx.Class.include(Base, MLate);
+      this.assertEquals("mixin(patch(base))", plain.foo());
+      this.assertEquals("own(mixin(patch(base)))", own.foo());
+      this.assertEquals("mixin(late)", plain.late());
+      this.assertEquals("own(mixin(late))", own.late());
+
+      plain.dispose();
+      own.dispose();
+      ["qx.ChangedOwn", "qx.ChangedPlain", "qx.ChangedBase"].forEach(name => qx.Class.undefine(name));
     }
   }
 });

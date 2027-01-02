@@ -329,13 +329,10 @@ qx.Bootstrap.define("qx.Mixin", {
         // Find the class which added the mixin; if it is mixed in
         // twice, we pick the super-most class
         var mixedInAt = null;
-        var mixedInIndex = -1;
         for (var searchClass = clazz; searchClass; searchClass = searchClass.superclass) {
           if (searchClass.$$flatIncludes) {
-            var pos = searchClass.$$flatIncludes.indexOf(mixin);
-            if (pos > -1) {
+            if (searchClass.$$flatIncludes.includes(mixin)) {
               mixedInAt = searchClass;
-              mixedInIndex = pos;
             }
           }
         }
@@ -343,40 +340,17 @@ qx.Bootstrap.define("qx.Mixin", {
         var fn = null;
 
         if (mixedInAt) {
-          // Multiple mixins can provide an implementation, in which
-          //  case the mixin which was added second's "base"
-          //  implementation is the first mixin's method
-          for (var i = mixedInIndex - 1; i > -1; i--) {
-            var peerMixin = mixedInAt.$$flatIncludes[i];
-            if (peerMixin.$$members && peerMixin.$$members[methodName]) {
-              fn = peerMixin.$$members[methodName];
-              break;
-            }
-          }
+          // The base is recorded per mixin and per class when the mixin is added, if the class itself has the
+          // method: from a mixin which was added before, or because the mixin patches a member of the class.
+          fn = mixedInAt.$mixinBases?.get(mixin)?.[methodName] ?? null;
 
-          // Try looking in the class itself
-          if (!fn && mixedInAt.prototype[methodName]) {
-            // Use per-mixin-per-class storage to avoid clobbering when the same mixin
-            // is included in multiple classes or when multiple mixins override the same method
-            if (mixedInAt.$mixinBases && mixedInAt.$mixinBases.has(mixin)) {
-              fn = mixedInAt.$mixinBases.get(mixin)[methodName] ?? null;
+          // Otherwise it is in the superclass. This is not cached, because the superclass can still be changed
+          // with `qx.Class.patch` or `qx.Class.include`
+          if (!fn) {
+            fn = mixedInAt.superclass?.prototype[methodName];
+            if (fn) {
+              return fn;
             }
-            if (!fn) {
-              // Fallback: traverse .base chain (works for patch=true since each patch
-              // creates a unique wrapper function with its own .base property)
-              fn = mixedInAt.prototype[methodName];
-              for (let i = 0; i < mixedInAt.$$flatIncludes.length; i++) {
-                if (!mixedInAt.$$flatIncludes[i].$$members || !mixedInAt.$$flatIncludes[i].$$members[methodName]) {
-                  continue;
-                }
-                fn = fn.base;
-              }
-            }
-          }
-
-          // Try looking in the superclass
-          if (!fn && mixedInAt.superclass) {
-            fn = mixedInAt.superclass.prototype[methodName];
           }
         }
 
